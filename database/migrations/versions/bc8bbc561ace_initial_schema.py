@@ -1,8 +1,8 @@
 """initial schema
 
-Revision ID: 9ce7430a69ab
+Revision ID: bc8bbc561ace
 Revises: 
-Create Date: 2026-12-09 19:02:57.031591
+Create Date: 2026-12-09 19:19:07.384805
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision = '9ce7430a69ab'
+revision = 'bc8bbc561ace'
 down_revision = None
 branch_labels = None
 depends_on = None
@@ -99,13 +99,6 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_automation_rules_workspace_id'), 'automation_rules', ['workspace_id'], unique=False)
-    op.create_table('billing_customers',
-    sa.Column('workspace_id', sa.Uuid(), nullable=False),
-    sa.Column('provider', sa.String(length=32), nullable=False),
-    sa.Column('external_customer_id', sa.String(length=128), nullable=False),
-    sa.ForeignKeyConstraint(['workspace_id'], ['workspaces.id'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('workspace_id')
-    )
     op.create_table('data_export_jobs',
     sa.Column('workspace_id', sa.Uuid(), nullable=False),
     sa.Column('status', sa.String(length=32), nullable=False),
@@ -229,18 +222,6 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_skills_workspace_id'), 'skills', ['workspace_id'], unique=False)
-    op.create_table('subscriptions',
-    sa.Column('workspace_id', sa.Uuid(), nullable=False),
-    sa.Column('plan_tier', sa.String(length=32), nullable=False),
-    sa.Column('status', sa.String(length=32), nullable=False),
-    sa.Column('current_period_end', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('id', sa.Uuid(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.ForeignKeyConstraint(['workspace_id'], ['workspaces.id'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_subscriptions_workspace_id'), 'subscriptions', ['workspace_id'], unique=False)
     op.create_table('task_labels',
     sa.Column('workspace_id', sa.Uuid(), nullable=False),
     sa.Column('name', sa.String(length=64), nullable=False),
@@ -966,8 +947,6 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_usage_records_metric_name'), table_name='usage_records')
     op.drop_table('usage_records')
     op.drop_table('task_labels')
-    op.drop_index(op.f('ix_subscriptions_workspace_id'), table_name='subscriptions')
-    op.drop_table('subscriptions')
     op.drop_index(op.f('ix_skills_workspace_id'), table_name='skills')
     op.drop_table('skills')
     op.drop_index(op.f('ix_projects_workspace_id'), table_name='projects')
@@ -983,7 +962,6 @@ def downgrade() -> None:
     op.drop_table('device_connections')
     op.drop_index(op.f('ix_data_export_jobs_workspace_id'), table_name='data_export_jobs')
     op.drop_table('data_export_jobs')
-    op.drop_table('billing_customers')
     op.drop_index(op.f('ix_automation_rules_workspace_id'), table_name='automation_rules')
     op.drop_table('automation_rules')
     op.drop_index(op.f('ix_audit_logs_workspace_id'), table_name='audit_logs')

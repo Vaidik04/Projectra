@@ -31,10 +31,8 @@ from projectra_api.db.models.memory import (
 )
 from projectra_api.db.models.operations import (
     AutomationRule,
-    BillingCustomer,
     DataExportJob,
     Notification,
-    Subscription,
     UsageRecord,
 )
 from projectra_api.db.models.professional import (
@@ -77,7 +75,6 @@ __all__ = [
     "AssistantMessage",
     "AuditLog",
     "AutomationRule",
-    "BillingCustomer",
     "ContentDraft",
     "DataExportJob",
     "DeviceConnection",
@@ -107,7 +104,6 @@ __all__ = [
     "Session",
     "SessionEvent",
     "Skill",
-    "Subscription",
     "SyncError",
     "SyncJob",
     "Task",

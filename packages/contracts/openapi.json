@@ -5113,7 +5113,7 @@
     "/api/v1/notifications": {
       "get": {
         "tags": [
-          "privacy-and-billing"
+          "privacy"
         ],
         "summary": "List Notifications",
         "operationId": "list_notifications_api_v1_notifications_get",
@@ -5164,7 +5164,7 @@
     "/api/v1/notifications/{notification_id}/read": {
       "post": {
         "tags": [
-          "privacy-and-billing"
+          "privacy"
         ],
         "summary": "Mark Notification Read",
         "operationId": "mark_notification_read_api_v1_notifications__notification_id__read_post",
@@ -5225,7 +5225,7 @@
     "/api/v1/data-export": {
       "post": {
         "tags": [
-          "privacy-and-billing"
+          "privacy"
         ],
         "summary": "Create Data Export",
         "description": "Export all user-owned workspace records cleanly as structured JSON.",
@@ -5277,7 +5277,7 @@
     "/api/v1/data-export/{job_id}": {
       "get": {
         "tags": [
-          "privacy-and-billing"
+          "privacy"
         ],
         "summary": "Get Data Export",
         "operationId": "get_data_export_api_v1_data_export__job_id__get",
@@ -5338,7 +5338,7 @@
     "/api/v1/account/deletion-request": {
       "post": {
         "tags": [
-          "privacy-and-billing"
+          "privacy"
         ],
         "summary": "Request Account Deletion",
         "description": "Cascade-delete workspace and user records cleanly.",
@@ -5370,118 +5370,6 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Request Account Deletion Api V1 Account Deletion Request Post"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/billing/status": {
-      "get": {
-        "tags": [
-          "privacy-and-billing"
-        ],
-        "summary": "Get Billing Status",
-        "operationId": "get_billing_status_api_v1_billing_status_get",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Billing Status Api V1 Billing Status Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/billing/checkout-session": {
-      "post": {
-        "tags": [
-          "privacy-and-billing"
-        ],
-        "summary": "Create Checkout Session",
-        "operationId": "create_checkout_session_api_v1_billing_checkout_session_post",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CheckoutRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Create Checkout Session Api V1 Billing Checkout Session Post"
                 }
               }
             }
@@ -5662,19 +5550,6 @@
           "question"
         ],
         "title": "AssistantQueryRequest"
-      },
-      "CheckoutRequest": {
-        "properties": {
-          "plan_tier": {
-            "type": "string",
-            "title": "Plan Tier"
-          }
-        },
-        "type": "object",
-        "required": [
-          "plan_tier"
-        ],
-        "title": "CheckoutRequest"
       },
       "ContentDraftCreateRequest": {
         "properties": {

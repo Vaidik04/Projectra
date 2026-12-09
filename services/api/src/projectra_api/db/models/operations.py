@@ -20,23 +20,6 @@ class Notification(UUIDPrimaryKeyMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
-class BillingCustomer(Base):
-    __tablename__ = "billing_customers"
-
-    workspace_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True)
-    provider: Mapped[str] = mapped_column(String(32), nullable=False, default="razorpay")
-    external_customer_id: Mapped[str] = mapped_column(String(128), nullable=False)
-
-
-class Subscription(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    __tablename__ = "subscriptions"
-
-    workspace_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True)
-    plan_tier: Mapped[str] = mapped_column(String(32), nullable=False, default="free")
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
-    current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
 class UsageRecord(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "usage_records"
 

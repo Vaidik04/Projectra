@@ -39,7 +39,6 @@ DECLARE
         'assistant_actions',
         'skills',
         'notifications',
-        'subscriptions',
         'usage_records',
         'data_export_jobs',
         'automation_rules'

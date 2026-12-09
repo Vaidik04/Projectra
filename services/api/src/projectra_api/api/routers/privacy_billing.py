@@ -15,30 +15,16 @@ from projectra_api.db.models import (
     Notification,
     PortfolioEntry,
     Project,
-    Subscription,
     Task,
     TechnicalDecision,
-    UsageRecord,
     User,
     Workspace,
 )
 from projectra_api.db.session import get_db
-from pydantic import BaseModel
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-router = APIRouter(tags=["privacy-and-billing"])
-
-PLAN_QUOTAS = {
-    "free": {"price_inr": 0, "max_projects": 3, "max_github_connections": 1, "ai_queries_monthly": 50},
-    "developer": {"price_inr": 299, "max_projects": 10, "max_github_connections": 2, "ai_queries_monthly": 250},
-    "pro": {"price_inr": 599, "max_projects": -1, "max_github_connections": 5, "ai_queries_monthly": 1000},
-    "power": {"price_inr": 999, "max_projects": -1, "max_github_connections": 15, "ai_queries_monthly": 5000},
-}
-
-
-class CheckoutRequest(BaseModel):
-    plan_tier: str
+router = APIRouter(tags=["privacy"])
 
 
 @router.get("/notifications")
@@ -153,44 +139,3 @@ async def request_account_deletion(
         await db.delete(user)
     await db.commit()
     return ok({"deleted": True, "user_id": str(ctx.user_id)})
-
-
-@router.get("/billing/status")
-async def get_billing_status(
-    ctx: WorkspaceContext = Depends(get_workspace_context),
-    db: AsyncSession = Depends(get_db),
-) -> dict:
-    sub = await db.scalar(select(Subscription).where(Subscription.workspace_id == ctx.workspace_id))
-    tier = sub.plan_tier if sub else "free"
-    usage = (await db.scalars(select(UsageRecord).where(UsageRecord.workspace_id == ctx.workspace_id))).all()
-    project_count = len((await db.scalars(select(Project).where(Project.workspace_id == ctx.workspace_id))).all())
-    return ok(
-        {
-            "plan_tier": tier,
-            "status": sub.status if sub else "active",
-            "quotas": PLAN_QUOTAS.get(tier, PLAN_QUOTAS["free"]),
-            "available_plans": PLAN_QUOTAS,
-            "current_usage": {
-                "projects": project_count,
-                "ai_queries": sum(u.quantity for u in usage if u.metric_name == "ai_query"),
-            },
-        }
-    )
-
-
-@router.post("/billing/checkout-session")
-async def create_checkout_session(
-    body: CheckoutRequest,
-    ctx: WorkspaceContext = Depends(get_workspace_context),
-    db: AsyncSession = Depends(get_db),
-) -> dict:
-    if body.plan_tier not in PLAN_QUOTAS:
-        raise ApiError("INVALID_PLAN", f"Plan must be one of {list(PLAN_QUOTAS)}.", status_code=422)
-    sub = await db.scalar(select(Subscription).where(Subscription.workspace_id == ctx.workspace_id))
-    if sub is None:
-        sub = Subscription(workspace_id=ctx.workspace_id, plan_tier=body.plan_tier, status="active")
-        db.add(sub)
-    else:
-        sub.plan_tier = body.plan_tier
-    await db.commit()
-    return ok({"plan_tier": sub.plan_tier, "status": sub.status, "quotas": PLAN_QUOTAS[sub.plan_tier]})

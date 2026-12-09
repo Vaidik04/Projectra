@@ -9,7 +9,6 @@ from projectra_api.core.responses import ok
 from projectra_api.core.security import create_access_token, hash_password, verify_password
 from projectra_api.db.models import (
     Profile,
-    Subscription,
     User,
     UserPreference,
     Workspace,
@@ -87,7 +86,6 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)) ->
 
     db.add(WorkspaceMember(workspace_id=workspace.id, user_id=user.id, role="owner"))
     db.add(UserPreference(workspace_id=workspace.id, user_id=user.id))
-    db.add(Subscription(workspace_id=workspace.id, plan_tier="free", status="active"))
     await db.commit()
 
     token = create_access_token(str(user.id), str(workspace.id))
