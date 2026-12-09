@@ -1,0 +1,72 @@
+{
+  "name": "@projectra/vscode-extension",
+  "displayName": "Projectra Companion",
+  "description": "Local developer companion for Projectra — sessions, project continuity, tasks, and quick notes.",
+  "version": "1.0.0",
+  "publisher": "projectra",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": ["Other"],
+  "main": "./dist/extension.js",
+  "scripts": {
+    "build": "node esbuild.config.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "projectra",
+          "title": "Projectra",
+          "icon": "$(pulse)"
+        }
+      ]
+    },
+    "views": {
+      "projectra": [
+        {
+          "id": "projectra.workspaceView",
+          "name": "Workspace & Continuity"
+        }
+      ]
+    },
+    "commands": [
+      { "command": "projectra.connectAccount", "title": "PROJECTRA: Connect Account" },
+      { "command": "projectra.selectProject", "title": "PROJECTRA: Select Project" },
+      { "command": "projectra.startSession", "title": "PROJECTRA: Start Session" },
+      { "command": "projectra.endSession", "title": "PROJECTRA: End Session" },
+      { "command": "projectra.resumeProject", "title": "PROJECTRA: Resume Project" },
+      { "command": "projectra.quickNote", "title": "PROJECTRA: Quick Note" },
+      { "command": "projectra.createTask", "title": "PROJECTRA: Create Task" },
+      { "command": "projectra.searchMemory", "title": "PROJECTRA: Search Memory" },
+      { "command": "projectra.viewTasks", "title": "PROJECTRA: View Tasks" },
+      { "command": "projectra.syncNow", "title": "PROJECTRA: Sync Now" }
+    ],
+    "configuration": {
+      "title": "Projectra",
+      "properties": {
+        "projectra.apiUrl": {
+          "type": "string",
+          "default": "http://localhost:8000",
+          "description": "Base URL of your Projectra API server."
+        },
+        "projectra.collectChangedPaths": {
+          "type": "boolean",
+          "default": false,
+          "description": "Opt-in: record changed file paths (never file contents) in session events."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "@projectra/contracts": "workspace:*",
+    "@projectra/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.95.0",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2"
+  }
+}
