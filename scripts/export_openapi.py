@@ -18,7 +18,8 @@ def main() -> None:
     schema = app.openapi()
     out_path = ROOT / "packages" / "contracts" / "openapi.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(schema, indent=2) + "\n", encoding="utf-8")
+    with out_path.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(schema, indent=2) + "\n")
     print(f"Wrote OpenAPI schema to {out_path}")
 
 
