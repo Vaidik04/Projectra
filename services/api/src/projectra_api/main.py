@@ -10,7 +10,9 @@ from projectra_api.api.routers import (
     auth,
     integrations,
     knowledge,
+    memory_ai,
     privacy_billing,
+    professional,
     projects,
     sessions_devices,
     work,
@@ -67,6 +69,8 @@ def create_app() -> FastAPI:
         sessions_devices.router,
         knowledge.router,
         integrations.router,
+        memory_ai.router,
+        professional.router,
         privacy_billing.router,
     ):
         app.include_router(router, prefix=api_prefix)

@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "projectra-ai"
+version = "1.0.0"
+description = "Projectra 4-layer memory retrieval, continuity engine, and evaluation benchmark"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.10.0",
+    "sqlalchemy[asyncio]>=2.0.36",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
