@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from projectra_api.api.routers import (
     auth,
+    integrations,
     knowledge,
     privacy_billing,
     projects,
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
         work.router,
         sessions_devices.router,
         knowledge.router,
+        integrations.router,
         privacy_billing.router,
     ):
         app.include_router(router, prefix=api_prefix)

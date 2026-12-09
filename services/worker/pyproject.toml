@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "projectra-worker"
+version = "1.0.0"
+description = "Projectra Celery background workers and scheduled reconciliation"
+requires-python = ">=3.12"
+dependencies = [
+    "celery>=5.4.0",
+    "redis>=5.2.0",
+    "projectra-api",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
