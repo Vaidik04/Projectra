@@ -1,7 +1,0 @@
-{
-  "name": "@projectra/design-system",
-  "version": "0.1.0",
-  "private": true,
-  "main": "./src/tokens.ts",
-  "types": "./src/tokens.ts"
-}
