@@ -1,29 +1,27 @@
-# Security Policy & Threat Model
+# Security & Privacy Architecture
 
-Projectra handles private repository metadata, architecture decisions, personal notes, and career records. Security and user control are foundational invariants, not launch-week add-ons.
+Projectra is built on the assumption that individual developers will only connect real work if their private repositories, notes, and local sessions remain strictly under their control.
 
-## Reporting a Vulnerability
+## Threat Model & Protections
 
-Please do **not** open a public GitHub issue for security vulnerabilities. Email `security@projectra.dev` (or contact the repository maintainer directly) with reproduction steps and affected endpoints.
+| Risk | Mitigation in Projectra |
+| :--- | :--- |
+| Cross-tenant data access | PostgreSQL Row-Level Security (RLS) on every workspace-owned table + mandatory server-side `WorkspaceContext` resolution (client `workspace_id` values are ignored for authorization). |
+| Credential exposure | Provider tokens in `encrypted_credentials` are encrypted at rest with AES-256-GCM envelope encryption. GitHub App private keys live strictly server-side. VS Code tokens use `ExtensionContext.secrets`. |
+| Forged GitHub webhooks | `POST /api/v1/webhooks/github` verifies `X-Hub-Signature-256` against raw request bytes using constant-time `hmac.compare_digest` before enqueuing. |
+| Duplicate webhook delivery | `X-GitHub-Delivery` UUIDs are persisted in `webhook_deliveries` with a unique constraint for idempotent processing. |
+| Prompt injection via untrusted repo data | Commit messages, PR titles, and issue bodies are wrapped as untrusted data blocks in AI prompts. Mutating tools (`create_task`, `create_note`, `create_achievement_draft`) require explicit user approval via `POST /api/v1/assistant/actions/{id}/approve`. |
+| Excess IDE telemetry | The VS Code extension collects workspace identity, git remote/branch, and session timestamps. File contents, terminal output, screenshots, and keystrokes are **never** collected. Restricted Mode disables automated git subprocess inspection. |
 
-## Core Security Controls
+## User Privacy Controls
 
-1. **Tenant & Workspace Isolation**
-   - The backend never trusts a `workspace_id` supplied in a client request body as an authority check.
-   - `WorkspaceContext` is resolved server-side from the authenticated Supabase JWT or scoped VS Code device token.
-   - PostgreSQL Row-Level Security (`database/policies/rls_policies.sql`) enforces workspace isolation at the database layer as defense-in-depth.
+Every user can, without contacting support:
+- Inspect connected integrations and active VS Code devices (`GET /api/v1/devices`).
+- Revoke any device or disconnect any integration immediately (`DELETE /api/v1/devices/{id}`, `DELETE /api/v1/connections/{id}`).
+- Keep notes marked `local_only_ref` out of cloud semantic indexing.
+- Export their entire workspace as structured JSON/Markdown (`POST /api/v1/data-export`).
+- Request full account & workspace deletion (`POST /api/v1/account/deletion-request`).
 
-2. **GitHub App & Webhook Verification**
-   - Projectra uses a fine-grained GitHub App (read-only `metadata`, `issues`, `pull_requests`, `checks`, selective `contents`), never broad Personal Access Tokens.
-   - Installation tokens expire every 60 minutes and are refreshed server-side.
-   - Incoming webhooks verify `X-Hub-Signature-256` against the raw request body using constant-time `hmac.compare_digest` and deduplicate via `X-GitHub-Delivery`.
+## Reporting Vulnerabilities
 
-3. **VS Code Extension Safety**
-   - Device tokens are stored exclusively in `ExtensionContext.secrets`.
-   - Workspace Trust (`vscode.workspace.isTrusted`) is respected; Restricted Mode disables automated repository metadata probing.
-   - File contents, terminal output, screenshots, and keystrokes are never collected by default.
-
-4. **Prompt Injection & AI Guardrails**
-   - External repository text (commits, PRs, issues, READMEs) is tagged as untrusted input and never allowed to invoke state-changing tools.
-   - Any AI write action (`create_task`, `create_note`, `create_achievement_draft`) requires explicit user approval via `POST /api/v1/assistant/actions/{id}/approve`.
-   - Every factual claim in `Resume Project` or AI Q&A is checked against workspace-owned source records.
+Please report security issues privately to `security@projectra.dev` rather than opening a public issue.

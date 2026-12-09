@@ -1,105 +1,115 @@
 # Projectra
 
-Your work, connected. Your progress, remembered. Your achievements, evidenced.
+Projectra is a personal developer operating system built around one practical problem: **if you step away from a project for a month, you shouldn't have to spend half a day figuring out where you left off.**
 
-Projectra is a personal developer operating system. If you juggle multiple side projects, client repos, research prototypes, and open-source packages across GitHub, VS Code, and scattered markdown notes, you already know the tax of context switching: you come back to a repo after three weeks and spend an hour reconstructing what you were doing, why you picked a library, and what still needs to ship.
+Most of us juggle four or five active things at once—a mobile app, a backend service, an open-source package, a half-written research prototype. The context ends up scattered across GitHub PRs, local branches, half-baked notes, and decisions you only remember making at 1 AM. Projectra pulls those threads into one personal work graph so you can manage your work, reconstruct your last verified state in seconds, and turn real shipped progress into credible portfolio evidence.
 
-Projectra isn't another Jira clone or a generic note-taking app. It sits as a thin, provenance-aware layer across the tools you already use so you can:
-
-1. **Manage** multi-repo projects and native tasks alongside linked GitHub issues/PRs (without duplicating them).
-2. **Remember** where you stopped via **Resume Project**—reconstructing your last verified state, open blockers, and past architecture decisions with clickable links back to the original commits, sessions, or notes.
-3. **Connect** everything in a relational **Personal Work Graph** stored directly in PostgreSQL.
-4. **Demonstrate** your actual shipped work as verified achievements, portfolio case studies, and approval-gated content drafts.
+It does **not** try to replace GitHub, VS Code, or your note-taking habits. It sits quietly underneath them as a single source-backed memory layer.
 
 ---
 
-## How the repo is laid out
+## What Projectra 1.0 Actually Does
+
+- **Project Continuity (`Resume Project`)**: Reconstructs what you were last working on, what changed in GitHub since your last session, open tasks, and relevant architectural decisions—each backed by links to the underlying commit, issue, PR, or session.
+- **Project Universe**: Multi-repository mapping (one project can span frontend, backend, and mobile repos; shared libraries can link to multiple projects) with a non-linear 7-stage lifecycle (`idea` → `planning` → `building` → `testing` → `launch` → `maintenance` → `archived`).
+- **Universal Work Manager**: Native tasks with dependencies and subtasks, plus explicit `task_external_links` to GitHub issues and PRs—so imported issues stay tied to GitHub rather than turning into stale duplicates.
+- **GitHub App Integration**: Read-only GitHub App connector with 1-hour installation token refresh, constant-time HMAC webhook verification, `X-GitHub-Delivery` deduplication, rate-limit backoff, and discrete repository health signals (no made-up `93/100` vanity scores).
+- **VS Code Desktop Companion**: Lightweight sidebar + 10 command-palette actions, device pairing via `SecretStorage`, Workspace Trust awareness, and an append-only offline outbox that never collects file contents, terminal output, or keystrokes.
+- **4-Layer Memory & Scoped AI**: Immutable event journal → structured project snapshots → `pgvector` + FTS hybrid search → local workspace outbox. AI answers are citation-checked, and write actions require explicit user approval.
+- **Professional Identity**: Verified achievements linked to PRs, releases, and sessions, plus structured portfolio/resume drafts and manual-approval content drafts.
+
+---
+
+## Architecture at a Glance
 
 ```text
-projectra/
-├── apps/
-│   ├── web/                 # Next.js (App Router), Tailwind, shadcn-style UI, Work Graph
-│   └── vscode-extension/    # Desktop VS Code companion (esbuild, SecretStorage, offline outbox)
-├── services/
-│   ├── api/                 # FastAPI modular monolith (/api/v1) + OpenAPI generator
-│   ├── worker/              # Celery background jobs (webhooks, sync recovery, snapshots, exports)
-│   └── ai/                  # 4-layer memory engine, hybrid retrieval, PROJECTRA-MEMORY benchmark
-├── packages/
-│   ├── contracts/           # Generated OpenAPI JSON & TypeScript types
-│   ├── sdk/                 # Typed fetch client shared by web and VS Code
-│   ├── design-system/       # Deep navy & teal tokens, typography, status semantics
-│   ├── ui/                  # Shared React UI primitives
-│   └── config/              # Shared TypeScript & ESLint configs
-├── database/
-│   ├── migrations/          # SQL migrations (Wave 1 core + Wave 2 extensions)
-│   ├── policies/            # PostgreSQL Row-Level Security (RLS) policies
-│   └── seeds/               # Local development seed data
-├── infrastructure/
-│   └── docker/              # Postgres (pgvector), Redis, MinIO compose stack
-├── docs/                    # Architecture notes, threat model, and runbooks
-└── scripts/                 # OpenAPI export, local checks, and evaluation helpers
+apps/
+  web/                Next.js App Router, Tailwind CSS, React Flow (5-zone developer shell)
+  vscode-extension/   Desktop Node.js companion bundled with esbuild
+services/
+  api/                FastAPI (/api/v1) modular monolith + Pydantic v2 + OpenAPI generator
+  worker/             Celery + Redis workers (webhooks, GitHub sync, snapshots, exports)
+  ai/                 Hybrid retriever, citation guard, prompt-injection isolation, eval suite
+packages/
+  contracts/          Generated OpenAPI JSON & TypeScript types
+  sdk/                Typed fetch client shared by web & VS Code extension
+  design-system/      Shared navy/teal design tokens
+database/
+  migrations/         Alembic SQL migrations (PostgreSQL 16 + pgvector)
+  policies/           Row-Level Security (RLS) policies
 ```
 
----
-
-## Core engineering principles
-
-- **Source-of-truth boundaries**: GitHub owns issues, PRs, and code. Projectra owns your personal project metadata, native tasks, decisions, and career evidence. Linking a task to a GitHub issue keeps an explicit reference rather than silently copying it.
-- **Verified vs. inferred**: An AI summary is never treated as an authoritative event. Every memory item and `Resume Project` suggestion distinguishes `verified` facts (backed by a commit, session, task, or note) from `inferred` suggestions.
-- **Deterministic first, LLM second**: Routine GitHub webhooks and IDE session heartbeats update PostgreSQL state deterministically. LLMs only run when synthesis is genuinely needed (e.g., `Resume Project`, Q&A, or generating a portfolio draft).
-- **Conservative local privacy**: The VS Code extension tracks workspace/repo identity, branch, and session timing by default. It never reads file contents, terminal output, keystrokes, or screenshots.
+### Core Engineering Principles
+1. **Deterministic first**: Routine commits and webhook events never trigger LLM calls. Snapshots and timeline updates are built deterministically; AI runs only when asked.
+2. **Strict source-of-truth boundaries**: GitHub owns issues and PR states; Projectra owns personal tasks, decisions, and evidence links. AI-inferred notes are explicitly marked `inferred` until verified.
+3. **Tenant isolation in depth**: Every workspace-owned table enforces PostgreSQL Row-Level Security *and* server-side `WorkspaceContext` checks—never trusting client-supplied tenant IDs.
 
 ---
 
-## Running it locally
+## Local Development
 
 ### Prerequisites
+- **Node.js 22+** and **pnpm 9+**
+- **Python 3.12+**
+- **Docker** (for PostgreSQL 16 with `pgvector`, Redis, and MinIO/S3)
 
-- **Node.js 20+** (tested on Node 24) and `npm`
-- **Python 3.9+**
-- Optional for full infrastructure: **Docker** (PostgreSQL + `pgvector`, Redis, MinIO). For quick local dev and tests, the API also runs cleanly against SQLite with Celery eager mode enabled.
-
-### 1. Start backing services (optional with Docker)
-
+### 1. Start backing services
 ```bash
+cp .env.example .env
 docker compose -f infrastructure/docker/docker-compose.yml up -d
 ```
 
-### 2. Backend API & AI tests
-
+### 2. Set up Python environment & run migrations
 ```bash
 python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -e "services/api[dev]" -e "services/ai" -e "services/worker"
-
-uvicorn app.main:app --app-dir services/api --reload --port 8000
+# Windows: .venv\Scripts\activate | macOS/Linux: source .venv/bin/activate
+pip install -e "services/api[dev]" -e "services/worker" -e "services/ai"
+alembic -c database/alembic.ini upgrade head
+python database/seeds/seed_dev.py
 ```
 
-Run the backend test suite and the `PROJECTRA-MEMORY` retrieval benchmark:
-
+### 3. Install JS dependencies & generate API contracts
 ```bash
-pytest services/api/tests services/ai/tests
-python services/ai/evaluation/benchmark.py
+pnpm install
+python scripts/export_openapi.py
+pnpm --filter @projectra/contracts generate
 ```
 
-### 3. Web App & VS Code Extension
-
+### 4. Run the stack
 ```bash
-npm install
-npm run dev --workspace=apps/web
+# Terminal 1: FastAPI API
+uvicorn projectra_api.main:app --reload --port 8000
+
+# Terminal 2: Celery Worker
+celery -A projectra_worker.celery_app worker --loglevel=info
+
+# Terminal 3: Next.js Web App + packages
+pnpm dev
 ```
 
-To bundle the VS Code extension:
-
+### 5. Run tests & evaluations
 ```bash
-npm run build --workspace=apps/vscode-extension
+# Backend + AI + RLS + Webhook replay suite
+pytest
+
+# PROJECTRA-MEMORY offline retrieval benchmark
+python -m projectra_ai.evaluation.benchmark
+
+# Frontend & Extension typecheck + build
+pnpm typecheck && pnpm build
 ```
 
 ---
 
-## Documentation
+## Project Status & Roadmap
 
-- [Architecture & ADRs](docs/architecture.md)
-- [Security & Privacy Model](SECURITY.md)
-- [API & Contract Pipeline](scripts/export_openapi.py)
+- **1.0 (Current)**: Core workspace, multi-repo projects, GitHub App + sync recovery, VS Code desktop companion, 4-layer memory & `Resume Project`, scoped AI + approvals, evidence-backed achievements, privacy export/deletion.
+- **1.5**: Interactive React Flow Work Graph canvas, Calendar & Focus views, Skills & Learning tracking.
+- **2.0**: Hosted public portfolio pages, authorized LinkedIn/Dev.to draft publishing, P2 connectors (WakaTime, Vercel, Notion, Figma).
+- **3.0**: `vscode.dev` web extension bundle, additional IDE companions, and MCP server interoperability.
+
+---
+
+## Security & Privacy
+
+Projectra handles private repository metadata, technical decisions, and local session activity. See [SECURITY.md](SECURITY.md) for our threat model, token encryption architecture, GitHub webhook HMAC verification, and data deletion guarantees.

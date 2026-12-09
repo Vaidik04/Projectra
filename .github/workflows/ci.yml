@@ -1,4 +1,4 @@
-name: CI
+name: Projectra CI
 
 on:
   push:
@@ -7,29 +7,41 @@ on:
     branches: [main]
 
 jobs:
-  python-backend-and-ai:
+  python-backend:
+    name: Backend, Worker & AI Suite
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install Python packages
+      - name: Install Python dependencies
         run: |
-          pip install -e "services/api[dev]" -e "services/ai" -e "services/worker"
-      - name: Run pytest (API, AI Memory, Worker)
+          python -m pip install --upgrade pip
+          pip install -e "services/api[dev]" -e "services/worker" -e "services/ai"
+      - name: Lint with Ruff
+        run: ruff check services/ tests/
+      - name: Run Pytest suite
         run: pytest
-      - name: Run PROJECTRA-MEMORY evaluation benchmark
-        run: python services/ai/evaluation/benchmark.py
+      - name: Run PROJECTRA-MEMORY benchmark
+        run: python -m projectra_ai.evaluation.benchmark
+      - name: Verify OpenAPI contract matches committed spec
+        run: |
+          python scripts/export_openapi.py
+          git diff --exit-code packages/contracts/openapi.json
 
-  node-apps-and-packages:
+  web-and-extension:
+    name: Next.js Web & VS Code Companion
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install dependencies
-        run: npm ci
-      - name: Typecheck & build workspaces
-        run: npm run typecheck && npm run build
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
