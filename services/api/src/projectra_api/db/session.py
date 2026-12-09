@@ -3,15 +3,14 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from functools import lru_cache
 
+from projectra_api.core.config import get_settings
+from projectra_api.db.base import Base
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-
-from projectra_api.core.config import get_settings
-from projectra_api.db.base import Base
 
 
 @lru_cache(maxsize=1)

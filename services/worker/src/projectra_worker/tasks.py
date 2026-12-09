@@ -4,12 +4,15 @@ import asyncio
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select
-
 from projectra_api.db.models import IntegrationConnection, SyncError, SyncJob
 from projectra_api.db.session import get_session_factory
-from projectra_api.integrations.github import GitHubAppClient, GitHubRateLimitError, process_github_webhook_payload
+from projectra_api.integrations.github import (
+    GitHubAppClient,
+    GitHubRateLimitError,
+    process_github_webhook_payload,
+)
 from projectra_worker.celery_app import celery_app
+from sqlalchemy import select
 
 
 def _run(coro):

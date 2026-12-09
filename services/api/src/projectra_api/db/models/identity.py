@@ -3,10 +3,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
+from projectra_api.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, utcnow
 from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-
-from projectra_api.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, utcnow
 
 
 class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):

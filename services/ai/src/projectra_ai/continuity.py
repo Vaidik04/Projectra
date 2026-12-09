@@ -3,9 +3,6 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import desc, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from projectra_api.db.models import (
     ActivityEvent,
     ExternalObject,
@@ -17,6 +14,8 @@ from projectra_api.db.models import (
     Task,
     TechnicalDecision,
 )
+from sqlalchemy import desc, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 async def build_project_snapshot(

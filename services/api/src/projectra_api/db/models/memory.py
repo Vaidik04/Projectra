@@ -3,10 +3,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
+from projectra_api.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, utcnow
 from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
-
-from projectra_api.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, utcnow
 
 
 class Note(UUIDPrimaryKeyMixin, TimestampMixin, Base):

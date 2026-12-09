@@ -4,10 +4,6 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field
-from sqlalchemy import desc, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from projectra_api.api.deps import WorkspaceContext, get_workspace_context
 from projectra_api.core.errors import ApiError
 from projectra_api.core.responses import ok
@@ -22,6 +18,9 @@ from projectra_api.db.models import (
     WorkGraphEdge,
 )
 from projectra_api.db.session import get_db
+from pydantic import BaseModel, Field
+from sqlalchemy import desc, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(tags=["work"])
 

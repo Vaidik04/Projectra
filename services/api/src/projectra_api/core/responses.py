@@ -1,11 +1,8 @@
 from __future__ import annotations
 
 import uuid
-from typing import Generic, TypeVar
 
 from pydantic import BaseModel, Field
-
-T = TypeVar("T")
 
 
 class Meta(BaseModel):
@@ -13,12 +10,12 @@ class Meta(BaseModel):
     next_cursor: str | None = None
 
 
-class Envelope(BaseModel, Generic[T]):
+class Envelope[T](BaseModel):
     data: T
     meta: Meta = Field(default_factory=Meta)
 
 
-def ok(data: T, next_cursor: str | None = None, request_id: str | None = None) -> dict:
+def ok[T](data: T, next_cursor: str | None = None, request_id: str | None = None) -> dict:
     return {
         "data": data,
         "meta": {

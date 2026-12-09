@@ -6,10 +6,6 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request
-from pydantic import BaseModel
-from sqlalchemy import desc, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from projectra_api.api.deps import WorkspaceContext, get_workspace_context
 from projectra_api.core.config import get_settings
 from projectra_api.core.errors import ApiError
@@ -29,6 +25,9 @@ from projectra_api.integrations.github import (
     compute_repository_health_signals,
     process_github_webhook_payload,
 )
+from pydantic import BaseModel
+from sqlalchemy import desc, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(tags=["integrations"])
 

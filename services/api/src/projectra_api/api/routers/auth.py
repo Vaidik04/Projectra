@@ -3,10 +3,6 @@ from __future__ import annotations
 import re
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from projectra_api.api.deps import WorkspaceContext, get_workspace_context
 from projectra_api.core.errors import ApiError
 from projectra_api.core.responses import ok
@@ -20,6 +16,9 @@ from projectra_api.db.models import (
     WorkspaceMember,
 )
 from projectra_api.db.session import get_db
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(tags=["identity"])
 

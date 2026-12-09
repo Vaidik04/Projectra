@@ -10,7 +10,6 @@ from typing import Any
 
 import jwt
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
 from projectra_api.core.config import get_settings
 
 

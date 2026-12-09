@@ -4,10 +4,6 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
-from sqlalchemy import desc, or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from projectra_ai.continuity import build_project_snapshot, build_resume_project_payload
 from projectra_ai.retrieval import (
     compute_hybrid_score,
@@ -35,6 +31,9 @@ from projectra_api.db.models import (
     WorkGraphEdge,
 )
 from projectra_api.db.session import get_db
+from pydantic import BaseModel, Field
+from sqlalchemy import desc, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(tags=["memory-and-ai"])
 

@@ -1,7 +1,0 @@
-Metadata-Version: 2.4
-Name: projectra-ai
-Version: 1.0.0
-Summary: Projectra 4-layer memory retrieval, continuity engine, and evaluation benchmark
-Requires-Python: >=3.12
-Requires-Dist: pydantic>=2.10.0
-Requires-Dist: sqlalchemy[asyncio]>=2.0.36

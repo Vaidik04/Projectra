@@ -4,13 +4,12 @@ import uuid
 from dataclasses import dataclass
 
 from fastapi import Depends, Header
-from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from projectra_api.core.errors import ApiError
 from projectra_api.core.security import decode_access_token
 from projectra_api.db.models import DeviceConnection, WorkspaceMember
 from projectra_api.db.session import get_db
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 @dataclass(slots=True)

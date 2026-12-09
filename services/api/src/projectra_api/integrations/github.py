@@ -1,14 +1,10 @@
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 import jwt
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from projectra_api.core.config import get_settings
 from projectra_api.core.security import decrypt_secret, encrypt_secret
 from projectra_api.db.models import (
@@ -22,6 +18,8 @@ from projectra_api.db.models import (
     WebhookDelivery,
     WorkGraphEdge,
 )
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class GitHubRateLimitError(RuntimeError):
