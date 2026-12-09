@@ -14,7 +14,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const config = vscode.workspace.getConfiguration("projectra");
   const apiUrl = config.get<string>("apiUrl") ?? "http://localhost:8000";
 
-  const client = new ProjectraClient(apiUrl, () => context.secrets.get(SECRET_TOKEN_KEY));
+  const client = new ProjectraClient(apiUrl, async () => (await context.secrets.get(SECRET_TOKEN_KEY)) ?? null);
   const outbox = new AppendOnlyOutbox(context.globalStorageUri.fsPath);
   const sidebar = new ProjectraSidebarProvider();
 
