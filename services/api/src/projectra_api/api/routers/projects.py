@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, Query
 from projectra_api.api.deps import WorkspaceContext, get_workspace_context
@@ -53,6 +53,7 @@ class ProjectPatchRequest(BaseModel):
     target_date: date | None = None
     technology_stack: list[str] | None = None
     ai_instructions: str | None = None
+    expected_version: int | None = None
 
 
 class LinkRepoRequest(BaseModel):
@@ -112,6 +113,7 @@ async def _get_owned_project(db: AsyncSession, workspace_id: uuid.UUID, project_
 async def list_projects(
     status: str | None = None,
     category: str | None = None,
+    cursor: str | None = None,
     limit: int = Query(default=50, ge=1, le=100),
     ctx: WorkspaceContext = Depends(get_workspace_context),
     db: AsyncSession = Depends(get_db),
@@ -119,15 +121,29 @@ async def list_projects(
     stmt = (
         select(Project)
         .where(Project.workspace_id == ctx.workspace_id, Project.archived_at.is_(None))
-        .order_by(desc(Project.updated_at))
-        .limit(limit)
+        .order_by(desc(Project.updated_at), desc(Project.id))
     )
     if status:
         stmt = stmt.where(Project.status == status)
     if category:
         stmt = stmt.where(Project.category == category)
-    rows = (await db.scalars(stmt)).all()
-    return ok([_serialize_project(p) for p in rows])
+    if cursor:
+        try:
+            cursor_dt, cursor_id = cursor.split("|", 1)
+            dt_val = datetime.fromisoformat(cursor_dt)
+            id_val = uuid.UUID(cursor_id)
+            stmt = stmt.where(
+                (Project.updated_at < dt_val)
+                | ((Project.updated_at == dt_val) & (Project.id < id_val))
+            )
+        except ValueError as exc:
+            raise ApiError("INVALID_CURSOR", "Malformed pagination cursor.", status_code=400) from exc
+
+    rows = (await db.scalars(stmt.limit(limit + 1))).all()
+    has_more = len(rows) > limit
+    page = rows[:limit]
+    next_cursor = f"{page[-1].updated_at.isoformat()}|{page[-1].id}" if has_more and page else None
+    return ok([_serialize_project(p) for p in page], next_cursor=next_cursor)
 
 
 @router.post("", status_code=201)
@@ -197,6 +213,12 @@ async def patch_project(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     proj = await _get_owned_project(db, ctx.workspace_id, project_id)
+    if body.expected_version is not None and proj.version != body.expected_version:
+        raise ApiError(
+            "VERSION_CONFLICT",
+            f"Project version mismatch: expected {body.expected_version}, actual {proj.version}.",
+            status_code=409,
+        )
     if body.status is not None and body.status not in VALID_STATUSES:
         raise ApiError("INVALID_STATUS", f"Status must be one of {sorted(VALID_STATUSES)}.", status_code=422)
 

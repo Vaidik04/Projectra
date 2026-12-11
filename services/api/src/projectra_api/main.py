@@ -13,6 +13,7 @@ from projectra_api.api.routers import (
     privacy_billing,
     professional,
     projects,
+    search,
     sessions_devices,
     work,
 )
@@ -70,6 +71,7 @@ def create_app() -> FastAPI:
         integrations.router,
         memory_ai.router,
         professional.router,
+        search.router,
         privacy_billing.router,
     ):
         app.include_router(router, prefix=api_prefix)

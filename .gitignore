@@ -32,3 +32,5 @@ build/
 Thumbs.db
 .vscode-test/
 *.log
+*.db
+apps/web/next-env.d.ts

@@ -47,6 +47,7 @@ class TaskPatchRequest(BaseModel):
     due_at: datetime | None = None
     estimated_minutes: int | None = None
     completion_evidence: str | None = None
+    expected_version: int | None = None
 
 
 class TaskCompleteRequest(BaseModel):
@@ -168,6 +169,12 @@ async def get_task(
     task = await db.scalar(select(Task).where(Task.id == task_id, Task.workspace_id == ctx.workspace_id))
     if task is None:
         raise ApiError("TASK_NOT_FOUND", "Task not found.", status_code=404)
+    if body.expected_version is not None and task.version != body.expected_version:
+        raise ApiError(
+            "VERSION_CONFLICT",
+            f"Task version mismatch: expected {body.expected_version}, actual {task.version}.",
+            status_code=409,
+        )
     return ok(_serialize_task(task))
 
 
@@ -181,6 +188,12 @@ async def patch_task(
     task = await db.scalar(select(Task).where(Task.id == task_id, Task.workspace_id == ctx.workspace_id))
     if task is None:
         raise ApiError("TASK_NOT_FOUND", "Task not found.", status_code=404)
+    if body.expected_version is not None and task.version != body.expected_version:
+        raise ApiError(
+            "VERSION_CONFLICT",
+            f"Task version mismatch: expected {body.expected_version}, actual {task.version}.",
+            status_code=409,
+        )
 
     for field in ["title", "description", "task_type", "status", "priority", "due_at", "estimated_minutes", "completion_evidence"]:
         val = getattr(body, field)
@@ -203,6 +216,12 @@ async def delete_task(
     task = await db.scalar(select(Task).where(Task.id == task_id, Task.workspace_id == ctx.workspace_id))
     if task is None:
         raise ApiError("TASK_NOT_FOUND", "Task not found.", status_code=404)
+    if body.expected_version is not None and task.version != body.expected_version:
+        raise ApiError(
+            "VERSION_CONFLICT",
+            f"Task version mismatch: expected {body.expected_version}, actual {task.version}.",
+            status_code=409,
+        )
     await db.delete(task)
     await db.commit()
     return ok({"deleted": True, "id": str(task_id)})
@@ -218,6 +237,12 @@ async def complete_task(
     task = await db.scalar(select(Task).where(Task.id == task_id, Task.workspace_id == ctx.workspace_id))
     if task is None:
         raise ApiError("TASK_NOT_FOUND", "Task not found.", status_code=404)
+    if body.expected_version is not None and task.version != body.expected_version:
+        raise ApiError(
+            "VERSION_CONFLICT",
+            f"Task version mismatch: expected {body.expected_version}, actual {task.version}.",
+            status_code=409,
+        )
 
     now = datetime.now(UTC)
     task.status = "completed"
