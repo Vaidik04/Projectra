@@ -11,7 +11,8 @@
   "main": "./dist/extension.js",
   "scripts": {
     "build": "node esbuild.config.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/outbox.test.mjs"
   },
   "contributes": {
     "viewsContainers": {

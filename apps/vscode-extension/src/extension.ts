@@ -10,6 +10,24 @@ const SECRET_TOKEN_KEY = "projectra.deviceAccessToken";
 const STATE_PROJECT_KEY = "projectra.activeProject";
 const STATE_SESSION_KEY = "projectra.activeSessionId";
 
+function getLocalGitMetadata(): { branch: string; remoteUrl?: string } {
+  if (!vscode.workspace.isTrusted) {
+    return { branch: "restricted" };
+  }
+  try {
+    const gitExt = vscode.extensions.getExtension("vscode.git")?.exports;
+    const api = gitExt?.getAPI?.(1);
+    const repo = api?.repositories?.[0];
+    if (!repo) return { branch: "main" };
+    return {
+      branch: repo.state?.HEAD?.name ?? "main",
+      remoteUrl: repo.state?.remotes?.[0]?.fetchUrl,
+    };
+  } catch {
+    return { branch: "main" };
+  }
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   const config = vscode.workspace.getConfiguration("projectra");
   const apiUrl = config.get<string>("apiUrl") ?? "http://localhost:8000";
@@ -110,16 +128,21 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.window.showWarningMessage("Select a project first.");
         return;
       }
+      const gitMeta = getLocalGitMetadata();
       const sess = await client.request<{ id: string }>("/sessions", {
         method: "POST",
-        body: JSON.stringify({ project_id: proj.id, branch_name: "main" }),
+        body: JSON.stringify({ project_id: proj.id, branch_name: gitMeta.branch }),
       });
       await context.workspaceState.update(STATE_SESSION_KEY, sess.id);
       outbox.enqueue({
         client_event_id: crypto.randomUUID(),
         session_id: sess.id,
         event_type: "ide.session_started",
-        metadata_json: { workspace_trusted: vscode.workspace.isTrusted },
+        metadata_json: {
+          workspace_trusted: vscode.workspace.isTrusted,
+          branch: gitMeta.branch,
+          remote_url: gitMeta.remoteUrl ?? null,
+        },
         occurred_at: new Date().toISOString(),
       });
       await flushOutbox();
@@ -202,6 +225,11 @@ export function activate(context: vscode.ExtensionContext): void {
       vscode.window.showInformationMessage("Projectra outbox synchronized.");
     }),
   );
+
+  const syncTimer = setInterval(() => {
+    void flushOutbox();
+  }, 60_000);
+  context.subscriptions.push({ dispose: () => clearInterval(syncTimer) });
 
   void refreshSidebar();
 }
