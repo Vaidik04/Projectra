@@ -169,12 +169,6 @@ async def get_task(
     task = await db.scalar(select(Task).where(Task.id == task_id, Task.workspace_id == ctx.workspace_id))
     if task is None:
         raise ApiError("TASK_NOT_FOUND", "Task not found.", status_code=404)
-    if body.expected_version is not None and task.version != body.expected_version:
-        raise ApiError(
-            "VERSION_CONFLICT",
-            f"Task version mismatch: expected {body.expected_version}, actual {task.version}.",
-            status_code=409,
-        )
     return ok(_serialize_task(task))
 
 
@@ -216,12 +210,6 @@ async def delete_task(
     task = await db.scalar(select(Task).where(Task.id == task_id, Task.workspace_id == ctx.workspace_id))
     if task is None:
         raise ApiError("TASK_NOT_FOUND", "Task not found.", status_code=404)
-    if body.expected_version is not None and task.version != body.expected_version:
-        raise ApiError(
-            "VERSION_CONFLICT",
-            f"Task version mismatch: expected {body.expected_version}, actual {task.version}.",
-            status_code=409,
-        )
     await db.delete(task)
     await db.commit()
     return ok({"deleted": True, "id": str(task_id)})
