@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import {
   Activity,
   Award,
@@ -17,8 +17,10 @@ import {
   Network,
   PenTool,
   Plug,
+  Search,
   Settings,
 } from "lucide-react";
+import { apiClient } from "@/lib/api";
 
 const NAV_ITEMS = [
   { href: "/app/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -27,20 +29,33 @@ const NAV_ITEMS = [
   { href: "/app/development/repositories", label: "Development", icon: GitBranch },
   { href: "/app/memory", label: "Memory", icon: History },
   { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },
+  { href: "/app/search", label: "Search", icon: Search },
   { href: "/app/intelligence/assistant", label: "AI Assistant", icon: Bot },
   { href: "/app/intelligence/graph", label: "Work Graph", icon: Network },
-  { href: "/app/professional/achievements", label: "Professional", icon: Award },
+  { href: "/app/professional/achievements", label: "Achievements", icon: Award },
+  { href: "/app/professional/portfolio", label: "Portfolio", icon: Award },
   { href: "/app/content", label: "Content Studio", icon: PenTool },
   { href: "/app/integrations", label: "Integrations", icon: Plug },
   { href: "/app/settings/privacy", label: "Settings", icon: Settings },
 ];
+
+interface SearchResult {
+  type: string;
+  id: string;
+  title: string;
+  subtitle: string;
+  href: string;
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [quickQuestion, setQuickQuestion] = useState("");
+  const [quickAnswer, setQuickAnswer] = useState<string | null>(null);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -56,13 +71,40 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  useEffect(() => {
+    if (!paletteOpen || query.trim().length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      apiClient
+        .request<SearchResult[]>(`/search?q=${encodeURIComponent(query.trim())}`)
+        .then(setSearchResults)
+        .catch(() => setSearchResults([]));
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [paletteOpen, query]);
+
+  async function askQuickAi(e: FormEvent) {
+    e.preventDefault();
+    if (!quickQuestion.trim()) return;
+    try {
+      const res = await apiClient.request<{ answer: string }>("/assistant/query", {
+        method: "POST",
+        body: JSON.stringify({ question: quickQuestion }),
+      });
+      setQuickAnswer(res.answer);
+    } catch {
+      setQuickAnswer("Sign in to query your workspace.");
+    }
+  }
+
   const filteredNav = NAV_ITEMS.filter((item) =>
     item.label.toLowerCase().includes(query.toLowerCase()),
   );
 
   return (
     <div className="flex h-screen flex-col bg-navy-900 text-slate-200">
-      {/* Top Bar */}
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-navy-600/80 bg-navy-950 px-4">
         <div className="flex items-center gap-3">
           <Link href="/app/dashboard" className="flex items-center gap-2">
@@ -78,7 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClick={() => setPaletteOpen(true)}
           className="flex w-72 items-center justify-between rounded-md border border-navy-600 bg-navy-800 px-3 py-1 text-xs text-slate-400 hover:border-teal-500/50"
         >
-          <span>Search projects, memory, or jump...</span>
+          <span>Search projects, ADRs, tasks...</span>
           <kbd className="inline-flex items-center gap-0.5 rounded bg-navy-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
             <Command className="h-2.5 w-2.5" />K
           </kbd>
@@ -102,9 +144,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Main 3-Column Body */}
       <div className="flex min-h-0 flex-1">
-        {/* Left Navigation */}
         <aside className="hidden w-52 shrink-0 border-r border-navy-600/80 bg-navy-950/60 p-2.5 md:block">
           <nav className="space-y-0.5">
             {NAV_ITEMS.map((item) => {
@@ -127,12 +167,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
         </aside>
 
-        {/* Main Workspace */}
         <main className="min-w-0 flex-1 overflow-y-auto p-6">{children}</main>
 
-        {/* Optional Contextual Right Panel */}
         {assistantOpen && (
-          <aside className="w-80 shrink-0 border-l border-navy-600/80 bg-navy-950/70 p-4">
+          <aside className="flex w-80 shrink-0 flex-col border-l border-navy-600/80 bg-navy-950/70 p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-teal-400">
                 Scoped Assistant
@@ -145,18 +183,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 Close
               </button>
             </div>
-            <p className="mt-2 text-xs text-slate-400">
-              Ask questions grounded in your verified workspace records, or open the full{" "}
-              <Link href="/app/intelligence/assistant" className="text-teal-400 underline">
-                AI Assistant
-              </Link>
-              .
-            </p>
+            <form onSubmit={askQuickAi} className="mt-3 space-y-2">
+              <input
+                value={quickQuestion}
+                onChange={(e) => setQuickQuestion(e.target.value)}
+                placeholder="Ask workspace memory..."
+                className="w-full rounded border border-navy-600 bg-navy-900 px-2.5 py-1.5 text-xs text-white"
+              />
+              <button
+                type="submit"
+                className="w-full rounded bg-teal-500 py-1.5 text-xs font-medium text-navy-950"
+              >
+                Ask
+              </button>
+            </form>
+            {quickAnswer && (
+              <p className="mt-3 rounded border border-navy-600 bg-navy-900 p-3 text-xs text-slate-200">
+                {quickAnswer}
+              </p>
+            )}
           </aside>
         )}
       </div>
 
-      {/* Bottom Status Strip */}
       <footer className="flex h-7 shrink-0 items-center justify-between border-t border-navy-600/80 bg-navy-950 px-4 font-mono text-[11px] text-slate-400">
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
@@ -171,7 +220,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <span>PROJECTRA 1.0</span>
       </footer>
 
-      {/* Ctrl+K Command Palette */}
       {paletteOpen && (
         <div
           className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 pt-24"
@@ -185,10 +233,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Jump to screen..."
+              placeholder="Search workspace records or jump to screen..."
               className="w-full rounded border border-navy-600 bg-navy-900 px-3 py-2 text-sm text-white focus:border-teal-500 focus:outline-none"
             />
-            <div className="mt-2 max-h-64 space-y-1 overflow-y-auto">
+            <div className="mt-2 max-h-72 space-y-1 overflow-y-auto">
+              {searchResults.map((res) => (
+                <button
+                  key={`${res.type}:${res.id}`}
+                  type="button"
+                  onClick={() => {
+                    setPaletteOpen(false);
+                    setQuery("");
+                    router.push(res.href);
+                  }}
+                  className="flex w-full items-center justify-between rounded px-2.5 py-2 text-left text-xs text-slate-200 hover:bg-navy-700"
+                >
+                  <span className="truncate font-medium">{res.title}</span>
+                  <span className="ml-2 shrink-0 font-mono text-[10px] uppercase text-teal-400">
+                    {res.type}
+                  </span>
+                </button>
+              ))}
               {filteredNav.map((item) => (
                 <button
                   key={item.href}
@@ -198,7 +263,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     setQuery("");
                     router.push(item.href);
                   }}
-                  className="flex w-full items-center gap-2.5 rounded px-2.5 py-2 text-left text-xs text-slate-200 hover:bg-navy-700"
+                  className="flex w-full items-center gap-2.5 rounded px-2.5 py-2 text-left text-xs text-slate-300 hover:bg-navy-700"
                 >
                   <item.icon className="h-3.5 w-3.5 text-teal-400" />
                   {item.label}
