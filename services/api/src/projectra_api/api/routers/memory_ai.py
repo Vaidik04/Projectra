@@ -322,6 +322,44 @@ async def search_memory(
     return ok({"query": body.query, "results": hits})
 
 
+async def _verify_workspace_citations(
+    db: AsyncSession,
+    workspace_id: uuid.UUID,
+    hits: list[dict],
+) -> list[dict]:
+    """Ensure every cited source exists and belongs to the caller's workspace."""
+    verified: list[dict] = []
+    for h in hits:
+        try:
+            src_id = uuid.UUID(h["source_id"])
+        except ValueError:
+            continue
+        src_type = h["source_type"]
+        exists = None
+        if src_type == "note":
+            exists = await db.scalar(
+                select(Note.id).where(
+                    Note.id == src_id,
+                    Note.workspace_id == workspace_id,
+                    Note.deleted_at.is_(None),
+                )
+            )
+        elif src_type == "decision":
+            exists = await db.scalar(
+                select(TechnicalDecision.id).where(
+                    TechnicalDecision.id == src_id,
+                    TechnicalDecision.workspace_id == workspace_id,
+                )
+            )
+        elif src_type == "task":
+            exists = await db.scalar(
+                select(Task.id).where(Task.id == src_id, Task.workspace_id == workspace_id)
+            )
+        if exists is not None:
+            verified.append(h)
+    return verified
+
+
 @router.post("/assistant/query")
 async def query_assistant(
     body: AssistantQueryRequest,
@@ -329,7 +367,8 @@ async def query_assistant(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Grounded workspace Q&A that never fabricates unbacked citations or confidence percentages."""
-    hits = await _retrieve_workspace_evidence(db, ctx.workspace_id, body.question, body.project_id, limit=5)
+    raw_hits = await _retrieve_workspace_evidence(db, ctx.workspace_id, body.question, body.project_id, limit=5)
+    hits = await _verify_workspace_citations(db, ctx.workspace_id, raw_hits)
 
     if hits:
         top = hits[0]

@@ -66,6 +66,15 @@ def build_synthetic_corpus() -> tuple[list[BenchmarkDoc], list[BenchmarkQuery]]:
             graph_linked_projects=("proj-jewelbill",),
         ),
         BenchmarkDoc(
+            doc_id="adr-fastapi-api",
+            workspace_id="ws-1",
+            project_id="proj-projectra",
+            text="Selected FastAPI + Pydantic v2 for Projectra API so OpenAPI schemas generate TypeScript contracts.",
+            verification_status="verified",
+            observed_at=now - timedelta(days=5),
+            graph_linked_projects=("proj-projectra",),
+        ),
+        BenchmarkDoc(
             doc_id="other-tenant-secret",
             workspace_id="ws-2",
             project_id="proj-other",
@@ -91,6 +100,14 @@ def build_synthetic_corpus() -> tuple[list[BenchmarkDoc], list[BenchmarkQuery]]:
             question="Where did I stop on PdfExporter and WorkManager backup?",
             expected_doc_ids=("sess-pdf-export",),
             category="last_known_state",
+        ),
+        BenchmarkQuery(
+            query_id="q3",
+            workspace_id="ws-1",
+            project_id="proj-projectra",
+            question="Why FastAPI and Pydantic for OpenAPI TypeScript contracts?",
+            expected_doc_ids=("adr-fastapi-api",),
+            category="cross_project_architecture",
         ),
     ]
     return docs, queries
