@@ -1,3 +1,4 @@
+from projectra_ai.chunking import chunk_markdown
 from projectra_ai.evaluation.benchmark import run_benchmark
 from projectra_ai.retrieval import redact_sensitive_tokens, wrap_untrusted_data
 
@@ -15,3 +16,13 @@ def test_secret_redaction_and_untrusted_wrapper() -> None:
     assert "ghp_" not in wrapped
     assert wrapped.startswith('<untrusted_data source="github_issue">')
     assert redact_sensitive_tokens("sk-abcdefghijklmnopqrstuvwxyz123456") == "[REDACTED_SECRET]"
+
+
+def test_chunk_markdown_preserves_content() -> None:
+    assert chunk_markdown("") == []
+    short = "Single short paragraph."
+    assert chunk_markdown(short, max_chars=200) == [short]
+    long_text = "\n\n".join(f"Section {i}: " + ("word " * 30) for i in range(6))
+    chunks = chunk_markdown(long_text, max_chars=300, overlap=50)
+    assert len(chunks) >= 3
+    assert all(len(c) <= 300 for c in chunks)

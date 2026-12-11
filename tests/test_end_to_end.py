@@ -237,3 +237,123 @@ async def test_assistant_approval_and_professional_export(client: AsyncClient) -
     exp = await client.post("/api/v1/data-export", headers={"Authorization": f"Bearer {token}"})
     assert exp.status_code == 201
     assert len(exp.json()["data"]["payload"]["projects"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_global_search_pagination_and_optimistic_concurrency(client: AsyncClient) -> None:
+    token_a = await _register(client, "search_a@projectra.dev", "Search A")
+    token_b = await _register(client, "search_b@projectra.dev", "Search B")
+
+    p1 = (
+        await client.post(
+            "/api/v1/projects",
+            headers={"Authorization": f"Bearer {token_a}"},
+            json={"name": "AlphaGraph", "description": "Work graph engine"},
+        )
+    ).json()["data"]
+    await client.post(
+        "/api/v1/projects",
+        headers={"Authorization": f"Bearer {token_a}"},
+        json={"name": "BetaSync", "description": "Sync engine"},
+    )
+
+    # Cursor pagination: limit=1 returns next_cursor and page 2
+    page1 = await client.get("/api/v1/projects?limit=1", headers={"Authorization": f"Bearer {token_a}"})
+    assert page1.status_code == 200
+    assert len(page1.json()["data"]) == 1
+    cursor = page1.json()["meta"]["next_cursor"]
+    assert cursor is not None
+
+    page2 = await client.get(f"/api/v1/projects?limit=1&cursor={cursor}", headers={"Authorization": f"Bearer {token_a}"})
+    assert page2.status_code == 200
+    assert len(page2.json()["data"]) == 1
+    assert page2.json()["data"][0]["id"] != page1.json()["data"][0]["id"]
+
+    # Global search scoped to workspace
+    s_a = await client.get("/api/v1/search?q=AlphaGraph", headers={"Authorization": f"Bearer {token_a}"})
+    s_b = await client.get("/api/v1/search?q=AlphaGraph", headers={"Authorization": f"Bearer {token_b}"})
+    assert len(s_a.json()["data"]) == 1
+    assert len(s_b.json()["data"]) == 0
+
+    # Optimistic concurrency on task PATCH
+    t = (
+        await client.post(
+            "/api/v1/tasks",
+            headers={"Authorization": f"Bearer {token_a}"},
+            json={"project_id": p1["id"], "title": "Initial task"},
+        )
+    ).json()["data"]
+    assert t["version"] == 1
+
+    ok_patch = await client.patch(
+        f"/api/v1/tasks/{t['id']}",
+        headers={"Authorization": f"Bearer {token_a}"},
+        json={"title": "Updated task", "expected_version": 1},
+    )
+    assert ok_patch.status_code == 200
+    assert ok_patch.json()["data"]["version"] == 2
+
+    stale_patch = await client.patch(
+        f"/api/v1/tasks/{t['id']}",
+        headers={"Authorization": f"Bearer {token_a}"},
+        json={"title": "Stale overwrite", "expected_version": 1},
+    )
+    assert stale_patch.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_local_only_notes_and_adr_superseding(client: AsyncClient) -> None:
+    token = await _register(client, "privacy@projectra.dev", "Privacy User")
+    proj = (
+        await client.post(
+            "/api/v1/projects",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"name": "VaultApp"},
+        )
+    ).json()["data"]
+
+    # Local-only note must NOT appear in cloud memory search
+    await client.post(
+        "/api/v1/notes",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "project_id": proj["id"],
+            "title": "Private local key",
+            "content_md": "ultra_secret_local_phrase_991",
+            "visibility": "local_only_ref",
+        },
+    )
+    mem = await client.post(
+        "/api/v1/memory/search",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"query": "ultra_secret_local_phrase_991"},
+    )
+    assert len(mem.json()["data"]["results"]) == 0
+
+    # ADR superseding updates status and Work Graph
+    d1 = (
+        await client.post(
+            "/api/v1/decisions",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"project_id": proj["id"], "title": "ADR 1", "context": "v1", "decision": "Use SQLite"},
+        )
+    ).json()["data"]
+    d2 = (
+        await client.post(
+            "/api/v1/decisions",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"project_id": proj["id"], "title": "ADR 2", "context": "v2", "decision": "Use Postgres"},
+        )
+    ).json()["data"]
+
+    sup = await client.patch(
+        f"/api/v1/decisions/{d1['id']}",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"superseded_by_id": d2["id"]},
+    )
+    assert sup.status_code == 200
+    assert sup.json()["data"]["status"] == "superseded"
+
+    weekly = await client.get("/api/v1/reports/weekly", headers={"Authorization": f"Bearer {token}"})
+    assert weekly.status_code == 200
+    assert weekly.json()["data"]["weekly_active_projects_with_verified_progress"] >= 1
