@@ -53,39 +53,28 @@ database/
 - **Python 3.12+**
 - **Docker** (for PostgreSQL 16 with `pgvector`, Redis, and MinIO/S3)
 
-### 1. Start backing services
-```bash
-cp .env.example .env
-docker compose -f infrastructure/docker/docker-compose.yml up -d
-```
-
-### 2. Set up Python environment & run migrations
+### 1. Quickstart without Docker (SQLite)
+If you just want to explore the app locally right away:
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate | macOS/Linux: source .venv/bin/activate
-pip install -e "services/api[dev]" -e "services/worker" -e "services/ai"
-alembic -c database/alembic.ini upgrade head
+pip install -e "services/api[dev]" -e "services/ai"
+pip install --no-deps -e "services/worker"
 python database/seeds/seed_dev.py
+pnpm install && pnpm build
 ```
+Then start the API (`uvicorn projectra_api.main:app --port 8000`) and web app (`pnpm --filter @projectra/web start`) and sign in with `vaidik@projectra.dev` / `projectra-dev-123`.
 
-### 3. Install JS dependencies & generate API contracts
+### 2. Full Stack with Docker (PostgreSQL 16 + `pgvector` + Redis + MinIO)
 ```bash
-pnpm install
-python scripts/export_openapi.py
-pnpm --filter @projectra/contracts generate
+cp .env.example .env
+docker compose -f infrastructure/docker/docker-compose.yml up -d
+alembic -c database/alembic.ini upgrade head
 ```
 
-### 4. Run the stack
-```bash
-# Terminal 1: FastAPI API
-uvicorn projectra_api.main:app --reload --port 8000
-
-# Terminal 2: Celery Worker
-celery -A projectra_worker.celery_app worker --loglevel=info
-
-# Terminal 3: Next.js Web App + packages
-pnpm dev
-```
+### 3. Connect GitHub App & VS Code Companion
+- **GitHub App**: Create a read-only GitHub App (`Metadata`, `Issues`, `Pull requests`, `Checks`, `Contents`) with callback `http://localhost:8000/api/v1/connections/github/callback` and webhook `/api/v1/webhooks/github`, then set `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY_PEM`, and `GITHUB_WEBHOOK_SECRET` in `.env`.
+- **VS Code Companion**: Open `apps/vscode-extension` in VS Code and press `F5`, then run **`PROJECTRA: Connect Account`** and approve the pairing code in **Settings → Privacy & Devices**.
 
 ### 5. Run tests & evaluations
 ```bash
