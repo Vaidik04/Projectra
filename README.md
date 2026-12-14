@@ -90,6 +90,53 @@ pnpm typecheck && pnpm build
 
 ---
 
+## Deploying to Production (Vercel + Backend)
+
+Projectra's Next.js web app (`apps/web`) deploys directly to **Vercel**, while the FastAPI backend (`services/api`), Celery worker (`services/worker`), PostgreSQL + `pgvector`, and Redis run on a Python-friendly host (such as **Render**, **Railway**, **Fly.io**, or **Supabase** for Postgres).
+
+### Step 1: Set Up PostgreSQL (`pgvector`) & Redis
+1. Create a PostgreSQL 16 database with `pgvector` enabled (e.g., Supabase, Neon, or Railway Postgres).
+2. Create a Redis instance (e.g., Upstash Redis or Railway Redis) if you are running background Celery sync workers.
+
+### Step 2: Deploy the FastAPI Backend (`services/api`)
+1. Deploy the repository to **Render**, **Railway**, or **Fly.io** with:
+   - **Build command**: `pip install -e "services/api" -e "services/ai" && pip install --no-deps -e "services/worker"`
+   - **Start command**: `uvicorn projectra_api.main:app --host 0.0.0.0 --port $PORT`
+2. Set these environment variables on your backend host:
+   - `DATABASE_URL` (`postgresql+asyncpg://...`) and `DATABASE_SYNC_URL` (`postgresql+psycopg://...`)
+   - `REDIS_URL` (`redis://...`)
+   - `JWT_SECRET` (random 32+ character secret)
+   - `ENCRYPTION_MASTER_KEY` (random 32+ character secret)
+   - `PROJECTRA_WEB_URL` = your Vercel URL (e.g., `https://projectra.vercel.app`) for CORS
+   - *(Optional)* `GEMINI_API_KEY` or `OPENAI_API_KEY` for LLM-synthesized Q&A answers (works deterministically without keys)
+3. Run database migrations and RLS policies once against your production database:
+   ```bash
+   alembic -c database/alembic.ini upgrade head
+   psql "$DATABASE_SYNC_URL" -f database/policies/rls_policies.sql
+   ```
+4. *(Optional)* Start a second worker service for background GitHub syncs:
+   `celery -A projectra_worker.celery_app worker --loglevel=info`
+
+### Step 3: Deploy the Next.js Frontend on Vercel
+1. Go to [vercel.com/new](https://vercel.com/new) and import `Vaidik04/Projectra`.
+2. In **Project Settings → Root Directory**, set **`apps/web`**.
+3. Leave the framework preset as **Next.js** (Vercel detects `pnpm` and the monorepo automatically).
+4. Add this Environment Variable in Vercel:
+   - `NEXT_PUBLIC_API_URL` = your deployed FastAPI URL (e.g., `https://projectra-api.onrender.com` — no trailing slash)
+5. Click **Deploy**.
+
+---
+
+## How to Use Projectra (Day-to-Day Workflow)
+
+1. **Create Your Workspace**: Open your deployed Vercel URL, click **Open Workspace** (`/signup`), and complete the 3-step onboarding (timezone, first project template, and optional GitHub/VS Code setup).
+2. **Organize Projects & Repos**: In **Projects**, create entries for each app or library you build, then link one or more GitHub repositories under the project's **Repositories** tab.
+3. **Track Work & Decisions**: Capture tasks in **Tasks** (switch between `All`, `My Day`, and `Kanban` views), write Markdown notes in **Knowledge** (toggle `local_only_ref` for private notes excluded from AI search), and record architectural choices under **ADRs**.
+4. **Recover Context Instantly (`Resume Project`)**: When you return to a project after days or weeks away, open it and click **Resume Project** (or use the **Continuity Checkpoint** banner on the Dashboard) to see what you were doing, open tasks, and key ADRs with source links. Explore connections in **Work Graph** or press **`Ctrl+K`** anywhere to search across everything.
+5. **Turn Shipped Work into Career Evidence**: In **Achievements**, record milestones and attach PRs, releases, or tasks as verification evidence—then click **Draft Post** to prepare LinkedIn or devlog drafts in **Content Studio** (nothing is ever published without your approval).
+
+---
+
 ## Project Status & Roadmap
 
 - **1.0 (Current)**: Core workspace, multi-repo projects, GitHub App + sync recovery, VS Code desktop companion, 4-layer memory & `Resume Project`, scoped AI + approvals, evidence-backed achievements, privacy export/deletion.
