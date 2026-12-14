@@ -93,4 +93,62 @@ export class ProjectraClient {
       body: JSON.stringify(payload),
     });
   }
+
+  getMe() {
+    return this.request<{
+      id: string;
+      email: string;
+      display_name: string;
+      role_persona: string;
+      timezone: string;
+      workspace_id: string;
+    }>("/me");
+  }
+
+  search(query: string) {
+    return this.request<
+      Array<{ type: string; id: string; title: string; subtitle: string; href: string }>
+    >(`/search?q=${encodeURIComponent(query)}`);
+  }
+
+  queryAssistant(payload: {
+    question: string;
+    project_id?: string | null;
+    mode?: string;
+    include_sources?: boolean;
+  }) {
+    return this.request<{
+      conversation_id: string;
+      answer: string;
+      confidence: { level: string; reason: string };
+      sources: Array<{ type: string; id: string; title: string }>;
+    }>("/assistant/query", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  proposeAction(payload: {
+    action_type: "create_task" | "create_note" | "create_achievement_draft";
+    project_id?: string | null;
+    parameters: Record<string, unknown>;
+  }) {
+    return this.request<{
+      id: string;
+      action_type: string;
+      parameters: Record<string, unknown>;
+      status: string;
+      requires_approval: boolean;
+    }>("/assistant/actions", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  approveAction(actionId: string) {
+    return this.request<{ id: string; status: string; created_resource_id: string | null }>(
+      `/assistant/actions/${actionId}/approve`,
+      { method: "POST" },
+    );
+  }
 }

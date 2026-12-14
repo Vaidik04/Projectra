@@ -1,3 +1,5 @@
+export type { components, paths } from "./generated";
+
 export type ProjectStatus =
   | "idea"
   | "planning"
