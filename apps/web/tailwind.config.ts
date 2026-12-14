@@ -6,10 +6,10 @@ const config: Config = {
     extend: {
       colors: {
         navy: {
-          950: "#070B16",
-          900: "#090F1E",
-          800: "#10192E",
-          700: "#17233E",
+          950: "#070B14",
+          900: "#080D1A",
+          800: "#0E1629",
+          700: "#152038",
           600: "#1E2C4A",
         },
         teal: {
@@ -19,8 +19,8 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
-        mono: ["JetBrains Mono", "ui-monospace", "monospace"],
+        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "ui-monospace", "monospace"],
       },
     },
   },
