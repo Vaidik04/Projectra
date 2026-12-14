@@ -8,19 +8,25 @@ import {
   Award,
   BookOpen,
   Bot,
+  Briefcase,
   CheckSquare,
   Command,
   FolderKanban,
   GitBranch,
   History,
   LayoutDashboard,
+  LogOut,
+  Menu,
   Network,
   PenTool,
   Plug,
   Search,
   Settings,
+  X,
 } from "lucide-react";
-import { apiClient } from "@/lib/api";
+import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { RelativeTime } from "@/components/ui/RelativeTime";
+import { API_BASE_URL, apiClient } from "@/lib/api";
 
 const NAV_ITEMS = [
   { href: "/app/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -33,7 +39,7 @@ const NAV_ITEMS = [
   { href: "/app/intelligence/assistant", label: "AI Assistant", icon: Bot },
   { href: "/app/intelligence/graph", label: "Work Graph", icon: Network },
   { href: "/app/professional/achievements", label: "Achievements", icon: Award },
-  { href: "/app/professional/portfolio", label: "Portfolio", icon: Award },
+  { href: "/app/professional/portfolio", label: "Portfolio", icon: Briefcase },
   { href: "/app/content", label: "Content Studio", icon: PenTool },
   { href: "/app/integrations", label: "Integrations", icon: Plug },
   { href: "/app/settings/privacy", label: "Settings", icon: Settings },
@@ -50,12 +56,22 @@ interface SearchResult {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { me, projects, activeProjectId, setActiveProjectId, signOut } = useWorkspace();
+
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [quickQuestion, setQuickQuestion] = useState("");
-  const [quickAnswer, setQuickAnswer] = useState<string | null>(null);
+  const [quickReply, setQuickReply] = useState<{
+    answer: string;
+    sources: Array<{ type: string; id: string; title: string }>;
+  } | null>(null);
+
+  const [apiHealthy, setApiHealthy] = useState<boolean | null>(null);
+  const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
+  const [activeDevices, setActiveDevices] = useState<number>(0);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -65,11 +81,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       }
       if (e.key === "Escape") {
         setPaletteOpen(false);
+        setMobileNavOpen(false);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/health`)
+      .then((r) => setApiHealthy(r.ok))
+      .catch(() => setApiHealthy(false));
+
+    if (!me) return;
+    Promise.all([
+      apiClient.request<Array<{ last_sync_at: string | null }>>("/connections"),
+      apiClient.request<Array<{ revoked_at: string | null }>>("/devices"),
+    ])
+      .then(([conns, devs]) => {
+        const synced = conns.map((c) => c.last_sync_at).filter(Boolean).sort().pop() ?? null;
+        setLastSyncAt(synced);
+        setActiveDevices(devs.filter((d) => !d.revoked_at).length);
+      })
+      .catch(() => {});
+  }, [me]);
 
   useEffect(() => {
     if (!paletteOpen || query.trim().length < 2) {
@@ -78,7 +113,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
     const timer = setTimeout(() => {
       apiClient
-        .request<SearchResult[]>(`/search?q=${encodeURIComponent(query.trim())}`)
+        .search(query.trim())
         .then(setSearchResults)
         .catch(() => setSearchResults([]));
     }, 180);
@@ -89,13 +124,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     e.preventDefault();
     if (!quickQuestion.trim()) return;
     try {
-      const res = await apiClient.request<{ answer: string }>("/assistant/query", {
-        method: "POST",
-        body: JSON.stringify({ question: quickQuestion }),
+      const res = await apiClient.queryAssistant({
+        question: quickQuestion,
+        project_id: activeProjectId || null,
+        include_sources: true,
       });
-      setQuickAnswer(res.answer);
+      setQuickReply({ answer: res.answer, sources: res.sources });
     } catch {
-      setQuickAnswer("Sign in to query your workspace.");
+      setQuickReply({ answer: "Sign in to query your workspace.", sources: [] });
     }
   }
 
@@ -103,25 +139,76 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     item.label.toLowerCase().includes(query.toLowerCase()),
   );
 
+  const navContent = (
+    <nav className="space-y-0.5">
+      {NAV_ITEMS.map((item) => {
+        const active = pathname.startsWith(item.href);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            onClick={() => setMobileNavOpen(false)}
+            className={`flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+              active
+                ? "bg-teal-500/15 text-teal-400"
+                : "text-slate-400 hover:bg-navy-800 hover:text-slate-200"
+            }`}
+          >
+            <item.icon className="h-3.5 w-3.5 shrink-0" />
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+
   return (
     <div className="flex h-screen flex-col bg-navy-900 text-slate-200">
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-navy-600/80 bg-navy-950 px-4">
-        <div className="flex items-center gap-3">
+      {/* Top Bar */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-navy-600/80 bg-navy-950 px-3 sm:px-4">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen((prev) => !prev)}
+            className="rounded p-1 text-slate-400 hover:bg-navy-800 hover:text-white md:hidden"
+            aria-label="Toggle navigation"
+          >
+            {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          </button>
           <Link href="/app/dashboard" className="flex items-center gap-2">
             <span className="flex h-6 w-6 items-center justify-center rounded border border-teal-500/40 bg-teal-500/10 font-mono text-xs font-semibold text-teal-400">
               P
             </span>
-            <span className="text-sm font-semibold tracking-tight text-white">PROJECTRA</span>
+            <span className="hidden text-sm font-semibold tracking-tight text-white sm:inline">
+              PROJECTRA
+            </span>
           </Link>
+
+          {/* Global Project Switcher */}
+          {projects.length > 0 && (
+            <select
+              aria-label="Global project scope"
+              value={activeProjectId}
+              onChange={(e) => setActiveProjectId(e.target.value)}
+              className="hidden rounded-md border border-navy-600 bg-navy-800 px-2.5 py-1 text-xs text-slate-200 focus:border-teal-500 focus:outline-none lg:block"
+            >
+              <option value="">All Projects ({projects.length})</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="flex w-72 items-center justify-between rounded-md border border-navy-600 bg-navy-800 px-3 py-1 text-xs text-slate-400 hover:border-teal-500/50"
+          className="flex w-full max-w-xs items-center justify-between rounded-md border border-navy-600 bg-navy-800 px-3 py-1 text-xs text-slate-400 hover:border-teal-500/50"
         >
-          <span>Search projects, ADRs, tasks...</span>
-          <kbd className="inline-flex items-center gap-0.5 rounded bg-navy-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+          <span className="truncate">Search projects, ADRs, tasks...</span>
+          <kbd className="ml-2 inline-flex shrink-0 items-center gap-0.5 rounded bg-navy-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
             <Command className="h-2.5 w-2.5" />K
           </kbd>
         </button>
@@ -133,44 +220,60 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="inline-flex items-center gap-1.5 rounded-md border border-navy-600 bg-navy-800 px-2.5 py-1 text-xs text-teal-400 hover:border-teal-500/50"
           >
             <Bot className="h-3.5 w-3.5" />
-            Context AI
+            <span className="hidden sm:inline">Context AI</span>
           </button>
           <Link
             href="/app/projects/new"
             className="rounded-md bg-teal-500 px-2.5 py-1 text-xs font-medium text-navy-950 hover:bg-teal-400"
           >
-            + New Project
+            + Project
           </Link>
+          {me ? (
+            <button
+              type="button"
+              onClick={signOut}
+              title={`Signed in as ${me.email} — Sign out`}
+              className="inline-flex items-center gap-1.5 rounded-md border border-navy-600 bg-navy-800 px-2 py-1 text-xs text-slate-300 hover:border-rose-500/40 hover:text-white"
+            >
+              <span className="hidden max-w-[90px] truncate sm:inline">{me.display_name}</span>
+              <LogOut className="h-3 w-3" />
+            </button>
+          ) : (
+            <Link
+              href="/login"
+              className="rounded-md border border-navy-600 bg-navy-800 px-2.5 py-1 text-xs text-slate-200 hover:border-teal-500/50"
+            >
+              Sign in
+            </Link>
+          )}
         </div>
       </header>
 
+      {/* Mobile Drawer */}
+      {mobileNavOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/60 md:hidden"
+          onClick={() => setMobileNavOpen(false)}
+        >
+          <aside
+            className="h-full w-60 border-r border-navy-600 bg-navy-950 p-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {navContent}
+          </aside>
+        </div>
+      )}
+
+      {/* Main 3-Column Body */}
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-52 shrink-0 border-r border-navy-600/80 bg-navy-950/60 p-2.5 md:block">
-          <nav className="space-y-0.5">
-            {NAV_ITEMS.map((item) => {
-              const active = pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
-                    active
-                      ? "bg-teal-500/15 text-teal-400"
-                      : "text-slate-400 hover:bg-navy-800 hover:text-slate-200"
-                  }`}
-                >
-                  <item.icon className="h-3.5 w-3.5" />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
+          {navContent}
         </aside>
 
-        <main className="min-w-0 flex-1 overflow-y-auto p-6">{children}</main>
+        <main className="min-w-0 flex-1 overflow-y-auto p-5 sm:p-6">{children}</main>
 
         {assistantOpen && (
-          <aside className="flex w-80 shrink-0 flex-col border-l border-navy-600/80 bg-navy-950/70 p-4">
+          <aside className="flex w-80 shrink-0 flex-col border-l border-navy-600/80 bg-navy-950/75 p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-teal-400">
                 Scoped Assistant
@@ -183,39 +286,64 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 Close
               </button>
             </div>
+            <p className="mt-1 text-[11px] text-slate-400">
+              Scope: {activeProjectId ? "Selected Project" : "Entire Workspace"}
+            </p>
             <form onSubmit={askQuickAi} className="mt-3 space-y-2">
               <input
                 value={quickQuestion}
                 onChange={(e) => setQuickQuestion(e.target.value)}
                 placeholder="Ask workspace memory..."
-                className="w-full rounded border border-navy-600 bg-navy-900 px-2.5 py-1.5 text-xs text-white"
+                className="w-full rounded border border-navy-600 bg-navy-900 px-2.5 py-1.5 text-xs text-white focus:border-teal-500 focus:outline-none"
               />
               <button
                 type="submit"
-                className="w-full rounded bg-teal-500 py-1.5 text-xs font-medium text-navy-950"
+                className="w-full rounded bg-teal-500 py-1.5 text-xs font-medium text-navy-950 hover:bg-teal-400"
               >
                 Ask
               </button>
             </form>
-            {quickAnswer && (
-              <p className="mt-3 rounded border border-navy-600 bg-navy-900 p-3 text-xs text-slate-200">
-                {quickAnswer}
-              </p>
+            {quickReply && (
+              <div className="mt-3 space-y-2 rounded border border-navy-600 bg-navy-900 p-3 text-xs text-slate-200">
+                <p className="leading-relaxed">{quickReply.answer}</p>
+                {quickReply.sources.length > 0 && (
+                  <div className="border-t border-navy-700 pt-2">
+                    <div className="text-[10px] uppercase text-slate-400">Sources</div>
+                    <ul className="mt-1 space-y-1 font-mono text-[10px] text-teal-300">
+                      {quickReply.sources.map((s) => (
+                        <li key={s.id}>
+                          [{s.type}] {s.title}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
             )}
           </aside>
         )}
       </div>
 
+      {/* Live Bottom Status Strip */}
       <footer className="flex h-7 shrink-0 items-center justify-between border-t border-navy-600/80 bg-navy-950 px-4 font-mono text-[11px] text-slate-400">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            API Connected
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                apiHealthy === true
+                  ? "bg-emerald-400"
+                  : apiHealthy === false
+                    ? "bg-rose-400"
+                    : "bg-slate-500"
+              }`}
+            />
+            {apiHealthy === true ? "API Online" : apiHealthy === false ? "API Offline" : "Checking API..."}
           </span>
-          <span className="inline-flex items-center gap-1.5">
+          <span className="hidden items-center gap-1.5 sm:inline-flex">
             <Activity className="h-3 w-3 text-teal-400" />
-            Personal Work Graph Active
+            Sync: <RelativeTime iso={lastSyncAt} />
           </span>
+          <span className="hidden sm:inline">IDE Devices: {activeDevices}</span>
         </div>
         <span>PROJECTRA 1.0</span>
       </footer>

@@ -1,5 +1,10 @@
+import { WorkspaceProvider } from "@/components/providers/WorkspaceProvider";
 import { AppShell } from "@/components/shell/AppShell";
 
 export default function WorkspaceLayout({ children }: { children: React.ReactNode }) {
-  return <AppShell>{children}</AppShell>;
+  return (
+    <WorkspaceProvider>
+      <AppShell>{children}</AppShell>
+    </WorkspaceProvider>
+  );
 }

@@ -21,7 +21,7 @@ export default function LoginPage() {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
-      setStoredToken(res.access_token);
+      setStoredToken(res.access_token, true);
       router.push("/app/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to sign in.");

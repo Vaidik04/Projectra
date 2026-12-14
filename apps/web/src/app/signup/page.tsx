@@ -28,8 +28,8 @@ export default function SignupPage() {
           role_persona: persona,
         }),
       });
-      setStoredToken(res.access_token);
-      router.push("/app/dashboard");
+      setStoredToken(res.access_token, true);
+      router.push("/onboarding");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create workspace.");
     } finally {
