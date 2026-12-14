@@ -4,11 +4,14 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Query
+from projectra_ai.chunking import chunk_markdown
+from projectra_ai.retrieval import redact_sensitive_tokens
 from projectra_api.api.deps import WorkspaceContext, get_workspace_context
 from projectra_api.core.errors import ApiError
 from projectra_api.core.responses import ok
 from projectra_api.db.models import (
     ActivityEvent,
+    MemoryChunk,
     Note,
     NoteVersion,
     Project,
@@ -17,7 +20,7 @@ from projectra_api.db.models import (
 )
 from projectra_api.db.session import get_db
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, select
+from sqlalchemy import delete, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(tags=["knowledge"])
@@ -123,6 +126,18 @@ async def create_note(
     await db.flush()
     db.add(NoteVersion(note_id=note.id, version=1, content_md=note.content_md))
 
+    if note.visibility == "workspace_cloud":
+        for idx, chunk in enumerate(chunk_markdown(redact_sensitive_tokens(f"{note.title}\n\n{note.content_md}"))):
+            db.add(
+                MemoryChunk(
+                    workspace_id=ctx.workspace_id,
+                    project_id=note.project_id,
+                    note_id=note.id,
+                    chunk_index=idx,
+                    content=chunk,
+                )
+            )
+
     if body.project_id:
         db.add(
             WorkGraphEdge(
@@ -163,6 +178,19 @@ async def patch_note(
         note.version += 1
         db.add(NoteVersion(note_id=note.id, version=note.version, content_md=note.content_md))
 
+    await db.execute(delete(MemoryChunk).where(MemoryChunk.note_id == note.id))
+    if note.visibility == "workspace_cloud":
+        for idx, chunk in enumerate(chunk_markdown(redact_sensitive_tokens(f"{note.title}\n\n{note.content_md}"))):
+            db.add(
+                MemoryChunk(
+                    workspace_id=ctx.workspace_id,
+                    project_id=note.project_id,
+                    note_id=note.id,
+                    chunk_index=idx,
+                    content=chunk,
+                )
+            )
+
     await db.commit()
     await db.refresh(note)
     return ok(_serialize_note(note))
@@ -178,6 +206,7 @@ async def delete_note(
     if note is None:
         raise ApiError("NOTE_NOT_FOUND", "Note not found.", status_code=404)
     note.deleted_at = datetime.now(UTC)
+    await db.execute(delete(MemoryChunk).where(MemoryChunk.note_id == note.id))
     await db.commit()
     return ok({"deleted": True, "id": str(note_id)})
 

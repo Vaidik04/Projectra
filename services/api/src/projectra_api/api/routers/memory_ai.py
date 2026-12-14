@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends
 from projectra_ai.continuity import build_project_snapshot, build_resume_project_payload
+from projectra_ai.llm import synthesize_grounded_answer
 from projectra_ai.retrieval import (
     compute_hybrid_score,
     cosine_bow_similarity,
@@ -371,11 +372,7 @@ async def query_assistant(
     hits = await _verify_workspace_citations(db, ctx.workspace_id, raw_hits)
 
     if hits:
-        top = hits[0]
-        answer = (
-            f"Based on your {top['source_type']} \"{top['title']}\": {top['excerpt']} "
-            f"(backed by {len(hits)} workspace record(s))."
-        )
+        answer = await synthesize_grounded_answer(body.question, hits)
         confidence = {
             "level": "high" if len(hits) >= 2 and hits[0]["score"] >= 0.3 else "medium",
             "reason": f"Grounded in {len(hits)} verified workspace source(s).",

@@ -8,6 +8,7 @@ version = "1.0.0"
 description = "Projectra 4-layer memory retrieval, continuity engine, and evaluation benchmark"
 requires-python = ">=3.12"
 dependencies = [
+    "httpx>=0.28.0",
     "pydantic>=2.10.0",
     "sqlalchemy[asyncio]>=2.0.36",
 ]
