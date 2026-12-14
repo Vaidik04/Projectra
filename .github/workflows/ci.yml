@@ -43,4 +43,38 @@ jobs:
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm test
       - run: pnpm build
+
+  postgres-rls:
+    name: PostgreSQL + pgvector Migrations & RLS
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: projectra
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: projectra
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Alembic & psycopg
+        run: |
+          pip install -e "services/api" "psycopg[binary]"
+      - name: Run migrations & apply RLS policies
+        env:
+          DATABASE_SYNC_URL: postgresql+psycopg://projectra@localhost:5432/projectra
+          PGPASSWORD: ""
+        run: |
+          alembic -c database/alembic.ini upgrade head
+          psql -h localhost -U projectra -d projectra -f database/policies/rls_policies.sql

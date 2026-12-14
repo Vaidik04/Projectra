@@ -357,3 +357,42 @@ async def test_local_only_notes_and_adr_superseding(client: AsyncClient) -> None
     weekly = await client.get("/api/v1/reports/weekly", headers={"Authorization": f"Bearer {token}"})
     assert weekly.status_code == 200
     assert weekly.json()["data"]["weekly_active_projects_with_verified_progress"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_github_mapping_suggestions_and_sync_errors(client: AsyncClient) -> None:
+    token = await _register(client, "ghmap@projectra.dev", "GH Mapper")
+    await client.post(
+        "/api/v1/projects",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"name": "Projectra", "technology_stack": ["TypeScript", "FastAPI"]},
+    )
+
+    # Empty suggestions & sync errors succeed cleanly
+    sugg = await client.get("/api/v1/connections/github/suggest-mappings", headers={"Authorization": f"Bearer {token}"})
+    assert sugg.status_code == 200
+    assert sugg.json()["data"] == []
+
+    errs = await client.get("/api/v1/sync-errors", headers={"Authorization": f"Bearer {token}"})
+    assert errs.status_code == 200
+    assert errs.json()["data"] == []
+
+    # Cloud note indexes and answers grounded query via deterministic fallback
+    await client.post(
+        "/api/v1/notes",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "title": "PostgreSQL Work Graph Decision",
+            "content_md": "We store work_graph_edges in PostgreSQL rather than deploying Neo4j.",
+            "visibility": "workspace_cloud",
+        },
+    )
+    ans = await client.post(
+        "/api/v1/assistant/query",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"question": "Where are work_graph_edges stored?", "include_sources": True},
+    )
+    assert ans.status_code == 200
+    data = ans.json()["data"]
+    assert len(data["sources"]) == 1
+    assert "PostgreSQL" in data["answer"]
