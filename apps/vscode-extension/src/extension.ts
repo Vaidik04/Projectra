@@ -38,9 +38,29 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(vscode.window.registerTreeDataProvider("projectra.workspaceView", sidebar));
 
+  const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
+  statusBar.command = "projectra.resumeProject";
+  statusBar.show();
+  context.subscriptions.push(statusBar);
+
+  function updateStatusBar(activeProject: ProjectDTO | null, activeSessionId: string | null): void {
+    if (!activeProject) {
+      statusBar.text = "$(plug) Projectra: Select Project";
+      statusBar.command = "projectra.selectProject";
+      statusBar.tooltip = "Select an active Projectra project for this workspace";
+      return;
+    }
+    statusBar.command = "projectra.resumeProject";
+    statusBar.text = activeSessionId
+      ? `$(pulse) ${activeProject.name} · Session Active`
+      : `$(folder) ${activeProject.name}`;
+    statusBar.tooltip = "Click to Resume Project context in Projectra";
+  }
+
   async function refreshSidebar(): Promise<void> {
     const activeProject = context.workspaceState.get<ProjectDTO | null>(STATE_PROJECT_KEY) ?? null;
     const activeSessionId = context.workspaceState.get<string | null>(STATE_SESSION_KEY) ?? null;
+    updateStatusBar(activeProject, activeSessionId);
     let tasks: TaskDTO[] = [];
     if (activeProject) {
       try {
@@ -231,21 +251,52 @@ export function activate(context: vscode.ExtensionContext): void {
   }, 60_000);
   context.subscriptions.push({ dispose: () => clearInterval(syncTimer) });
 
+  // Attempt best-effort auto-match against Projectra projects via local git remote when trusted.
+  if (!context.workspaceState.get<ProjectDTO>(STATE_PROJECT_KEY) && vscode.workspace.isTrusted) {
+    const gitMeta = getLocalGitMetadata();
+    if (gitMeta.remoteUrl) {
+      void client
+        .listProjects()
+        .then(async (projects) => {
+          const remoteLower = gitMeta.remoteUrl!.toLowerCase();
+          const matched = projects.find((p) => remoteLower.includes(p.slug.toLowerCase()));
+          if (matched) {
+            await context.workspaceState.update(STATE_PROJECT_KEY, matched);
+            await refreshSidebar();
+          }
+        })
+        .catch(() => {});
+    }
+  }
+
   void refreshSidebar();
 }
 
 function renderResumeHtml(projectName: string, resume: ResumeProjectDTO): string {
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const badgeColor =
+    resume.what_you_were_doing.verification_status === "verified" ? "#34D399" : "#FBBF24";
   return `<!DOCTYPE html>
 <html lang="en">
-<body style="font-family: sans-serif; background:#090F1E; color:#E2E8F0; padding:16px;">
-  <h2 style="color:#2DD4BF;">Resume ${esc(projectName)}</h2>
-  <p><strong>Freshness:</strong> ${esc(resume.freshness_status)}</p>
-  <h3>What you were doing (${esc(resume.what_you_were_doing.verification_status)})</h3>
-  <p>${esc(resume.what_you_were_doing.summary)}</p>
-  <h3>Open Tasks (${resume.open_tasks.length})</h3>
-  <ul>${resume.open_tasks.map((t) => `<li>${esc(t.title)} [${esc(t.priority)}]</li>`).join("")}</ul>
-  <h3>Key Decisions (${resume.key_decisions.length})</h3>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background:#080D1A; color:#E2E8F0; padding:20px; line-height:1.5;">
+  <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1E2C4A; padding-bottom:12px;">
+    <h2 style="margin:0; color:#2DD4BF;">Resume ${esc(projectName)}</h2>
+    <span style="font-family:monospace; font-size:12px; color:#94A3B8;">Freshness: ${esc(resume.freshness_status)}</span>
+  </div>
+  <div style="margin-top:16px; padding:14px; background:#0E1629; border:1px solid #1E2C4A; border-radius:8px;">
+    <div style="font-size:11px; font-family:monospace; text-transform:uppercase; color:${badgeColor};">
+      What you were doing · ${esc(resume.what_you_were_doing.verification_status)}
+    </div>
+    <p style="margin:8px 0 0 0; font-size:14px;">${esc(resume.what_you_were_doing.summary)}</p>
+  </div>
+  ${
+    resume.warnings.length > 0
+      ? `<div style="margin-top:12px; padding:10px 14px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); border-radius:6px; font-size:12px; color:#FDE68A;">${resume.warnings.map(esc).join(" ")}</div>`
+      : ""
+  }
+  <h3 style="margin-top:18px; font-size:12px; text-transform:uppercase; color:#2DD4BF;">Open Tasks (${resume.open_tasks.length})</h3>
+  <ul>${resume.open_tasks.map((t) => `<li>${esc(t.title)} <span style="color:#94A3B8;">[${esc(t.priority)}]</span></li>`).join("")}</ul>
+  <h3 style="margin-top:16px; font-size:12px; text-transform:uppercase; color:#2DD4BF;">Key Decisions (${resume.key_decisions.length})</h3>
   <ul>${resume.key_decisions.map((d) => `<li><strong>${esc(d.title)}</strong>: ${esc(d.decision)}</li>`).join("")}</ul>
 </body>
 </html>`;
