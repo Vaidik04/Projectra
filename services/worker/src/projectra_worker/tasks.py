@@ -10,6 +10,7 @@ from projectra_api.integrations.github import (
     GitHubAppClient,
     GitHubRateLimitError,
     process_github_webhook_payload,
+    sync_connection_repositories,
 )
 from projectra_worker.celery_app import celery_app
 from sqlalchemy import select
@@ -48,15 +49,14 @@ def reconcile_github_connection(self, connection_id: str, sync_job_id: str) -> d
 
             try:
                 client = GitHubAppClient()
-                token = await client.get_installation_token(db, conn)
-                repos = await client.fetch_installation_repositories(token)
-                job.items_processed = len(repos)
+                processed = await sync_connection_repositories(db, conn, client, job.history_window_days)
+                job.items_processed = processed
                 job.status = "completed"
                 job.completed_at = datetime.now(UTC)
                 conn.last_sync_at = datetime.now(UTC)
                 conn.health_state = "healthy"
                 await db.commit()
-                return {"status": "completed", "repositories": len(repos)}
+                return {"status": "completed", "items_processed": processed}
             except Exception as exc:
                 job.status = "failed"
                 db.add(

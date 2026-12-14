@@ -104,6 +104,39 @@ class GitHubAppClient:
             resp.raise_for_status()
             return resp.json().get("repositories", [])
 
+    async def fetch_repo_issues_and_prs(
+        self,
+        token: str,
+        full_name: str,
+        since_iso: str,
+    ) -> list[dict[str, Any]]:
+        async with httpx.AsyncClient(base_url=self.BASE_URL, timeout=15.0) as client:
+            resp = await client.get(
+                f"/repos/{full_name}/issues",
+                params={"state": "all", "since": since_iso, "per_page": 50},
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Accept": "application/vnd.github+json",
+                },
+            )
+            self._check_rate_limit(resp)
+            resp.raise_for_status()
+            return resp.json()
+
+    async def fetch_repo_releases(self, token: str, full_name: str) -> list[dict[str, Any]]:
+        async with httpx.AsyncClient(base_url=self.BASE_URL, timeout=15.0) as client:
+            resp = await client.get(
+                f"/repos/{full_name}/releases",
+                params={"per_page": 10},
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Accept": "application/vnd.github+json",
+                },
+            )
+            self._check_rate_limit(resp)
+            resp.raise_for_status()
+            return resp.json()
+
     @staticmethod
     def _check_rate_limit(resp: httpx.Response) -> None:
         if resp.status_code in (403, 429):
@@ -328,3 +361,140 @@ async def process_github_webhook_payload(
         delivery.processed_at = now
     await db.commit()
     return {"status": "processed", "delivery_id": delivery_id, "linked_projects": len(linked_projects)}
+
+
+async def sync_connection_repositories(
+    db: AsyncSession,
+    connection: IntegrationConnection,
+    client: GitHubAppClient,
+    history_window_days: int = 30,
+) -> int:
+    """Bounded backfill of repositories, issues, PRs, and releases for a GitHub App installation."""
+    token = await client.get_installation_token(db, connection)
+    gh_repos = await client.fetch_installation_repositories(token)
+    since_iso = (datetime.now(UTC) - timedelta(days=history_window_days)).isoformat()
+    processed = 0
+
+    for item in gh_repos:
+        ext_repo_id = str(item["id"])
+        repo = await db.scalar(
+            select(Repository).where(
+                Repository.connection_id == connection.id,
+                Repository.external_repo_id == ext_repo_id,
+            )
+        )
+        owner, _, name = item["full_name"].partition("/")
+        if repo is None:
+            repo = Repository(
+                workspace_id=connection.workspace_id,
+                connection_id=connection.id,
+                external_repo_id=ext_repo_id,
+                owner=owner,
+                name=name or item["full_name"],
+                full_name=item["full_name"],
+                default_branch=item.get("default_branch", "main"),
+                visibility="private" if item.get("private", True) else "public",
+                primary_language=item.get("language"),
+                topics_json=item.get("topics", []),
+                description=item.get("description") or "",
+                last_pushed_at=datetime.now(UTC),
+            )
+            db.add(repo)
+            await db.flush()
+        processed += 1
+
+        for issue in await client.fetch_repo_issues_and_prs(token, item["full_name"], since_iso):
+            obj_type = "pull_request" if "pull_request" in issue else "issue"
+            ext_id = f"{obj_type}-{issue['id']}"
+            existing = await db.scalar(
+                select(ExternalObject).where(
+                    ExternalObject.provider == "github",
+                    ExternalObject.installation_id == connection.installation_id,
+                    ExternalObject.external_id == ext_id,
+                )
+            )
+            if existing is None:
+                db.add(
+                    ExternalObject(
+                        workspace_id=connection.workspace_id,
+                        connection_id=connection.id,
+                        repository_id=repo.id,
+                        provider="github",
+                        installation_id=connection.installation_id,
+                        external_id=ext_id,
+                        object_type=obj_type,
+                        state=issue.get("state", "open"),
+                        title=issue.get("title", "")[:500],
+                        author=issue.get("user", {}).get("login", ""),
+                        url=issue.get("html_url", ""),
+                        provider_updated_at=datetime.now(UTC),
+                    )
+                )
+                processed += 1
+
+        for rel in await client.fetch_repo_releases(token, item["full_name"]):
+            ext_id = f"release-{rel['id']}"
+            existing_rel = await db.scalar(
+                select(ExternalObject).where(
+                    ExternalObject.provider == "github",
+                    ExternalObject.installation_id == connection.installation_id,
+                    ExternalObject.external_id == ext_id,
+                )
+            )
+            if existing_rel is None:
+                db.add(
+                    ExternalObject(
+                        workspace_id=connection.workspace_id,
+                        connection_id=connection.id,
+                        repository_id=repo.id,
+                        provider="github",
+                        installation_id=connection.installation_id,
+                        external_id=ext_id,
+                        object_type="release",
+                        state="published",
+                        title=rel.get("name") or rel.get("tag_name", "release"),
+                        author=rel.get("author", {}).get("login", ""),
+                        url=rel.get("html_url", ""),
+                        provider_updated_at=datetime.now(UTC),
+                    )
+                )
+                processed += 1
+
+    await db.commit()
+    return processed
+
+
+def suggest_project_mappings(projects: list[Any], repos: list[Repository]) -> list[dict[str, Any]]:
+    """Suggest likely Project <-> Repository pairings using name/slug and stack heuristics."""
+    suggestions: list[dict[str, Any]] = []
+    for repo in repos:
+        repo_tokens = set(repo.name.lower().replace("_", "-").split("-"))
+        for proj in projects:
+            proj_tokens = set(proj.slug.lower().split("-"))
+            overlap = repo_tokens & proj_tokens
+            score = 0.0
+            reason = ""
+            if proj.slug.lower() == repo.name.lower():
+                score = 0.95
+                reason = "Exact slug match"
+            elif overlap:
+                score = min(0.85, 0.45 + 0.2 * len(overlap))
+                reason = f"Shared token(s): {', '.join(sorted(overlap))}"
+            elif repo.primary_language and repo.primary_language.lower() in [
+                t.lower() for t in (proj.tech_stack_json or [])
+            ]:
+                score = 0.35
+                reason = f"Shared primary language: {repo.primary_language}"
+            if score > 0.0:
+                suggestions.append(
+                    {
+                        "project_id": str(proj.id),
+                        "project_name": proj.name,
+                        "repository_id": str(repo.id),
+                        "repository_full_name": repo.full_name,
+                        "confidence": round(score, 2),
+                        "reason": reason,
+                    }
+                )
+    suggestions.sort(key=lambda s: s["confidence"], reverse=True)
+    return suggestions

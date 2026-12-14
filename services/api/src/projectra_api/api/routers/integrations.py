@@ -16,7 +16,9 @@ from projectra_api.db.models import (
     EncryptedCredential,
     ExternalObject,
     IntegrationConnection,
+    Project,
     Repository,
+    SyncError,
     SyncJob,
     WebhookDelivery,
 )
@@ -24,6 +26,7 @@ from projectra_api.db.session import get_db, get_session_factory
 from projectra_api.integrations.github import (
     compute_repository_health_signals,
     process_github_webhook_payload,
+    suggest_project_mappings,
 )
 from pydantic import BaseModel
 from sqlalchemy import desc, select
@@ -294,6 +297,49 @@ async def list_sync_jobs(
             for j in jobs
         ]
     )
+
+
+@router.get("/sync-errors")
+async def list_sync_errors(
+    ctx: WorkspaceContext = Depends(get_workspace_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    rows = (
+        await db.execute(
+            select(SyncError)
+            .join(IntegrationConnection, IntegrationConnection.id == SyncError.connection_id)
+            .where(IntegrationConnection.workspace_id == ctx.workspace_id)
+            .order_by(desc(SyncError.created_at))
+            .limit(30)
+        )
+    ).scalars().all()
+    return ok(
+        [
+            {
+                "id": str(e.id),
+                "sync_job_id": str(e.sync_job_id),
+                "error_code": e.error_code,
+                "details": e.details_json,
+                "retry_count": e.retry_count,
+                "created_at": e.created_at.isoformat(),
+            }
+            for e in rows
+        ]
+    )
+
+
+@router.get("/connections/github/suggest-mappings")
+async def suggest_github_mappings(
+    ctx: WorkspaceContext = Depends(get_workspace_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    projects = (
+        await db.scalars(
+            select(Project).where(Project.workspace_id == ctx.workspace_id, Project.archived_at.is_(None))
+        )
+    ).all()
+    repos = (await db.scalars(select(Repository).where(Repository.workspace_id == ctx.workspace_id))).all()
+    return ok(suggest_project_mappings(list(projects), list(repos)))
 
 
 async def _run_webhook_bg(delivery_id: str, event_type: str, payload: dict) -> None:
