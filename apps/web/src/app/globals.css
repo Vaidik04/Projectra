@@ -7,9 +7,15 @@
 }
 
 body {
-  background-color: #090f1e;
+  background-color: #080d1a;
   color: #e2e8f0;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background-color: rgba(20, 184, 166, 0.25);
+  color: #ccfbf1;
 }
 
 ::-webkit-scrollbar {
@@ -18,10 +24,14 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #090f1e;
+  background: #080d1a;
 }
 
 ::-webkit-scrollbar-thumb {
   background: #1e2c4a;
   border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #2b3f68;
 }
