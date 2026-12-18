@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends
 from projectra_ai.continuity import build_project_snapshot, build_resume_project_payload
 from projectra_ai.llm import synthesize_grounded_answer
 from projectra_ai.retrieval import (
+    bm25_term_score,
     compute_hybrid_score,
     cosine_bow_similarity,
     freshness_score,
@@ -287,7 +288,7 @@ async def _retrieve_workspace_evidence(
     ranked = []
     for c in candidates:
         s_sem = cosine_bow_similarity(query, c["raw_text"])
-        s_kw = keyword_overlap_score(query, c["raw_text"])
+        s_kw = 0.5 * bm25_term_score(query, c["raw_text"]) + 0.5 * keyword_overlap_score(query, c["raw_text"])
         score = compute_hybrid_score(
             s_semantic=s_sem,
             s_keyword=s_kw,

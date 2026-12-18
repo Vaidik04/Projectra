@@ -1,6 +1,6 @@
 from projectra_ai.chunking import chunk_markdown
 from projectra_ai.evaluation.benchmark import run_benchmark
-from projectra_ai.retrieval import redact_sensitive_tokens, wrap_untrusted_data
+from projectra_ai.retrieval import bm25_term_score, redact_sensitive_tokens, wrap_untrusted_data
 
 
 def test_projectra_memory_benchmark_zero_unauthorized_leak() -> None:
@@ -26,3 +26,12 @@ def test_chunk_markdown_preserves_content() -> None:
     chunks = chunk_markdown(long_text, max_chars=300, overlap=50)
     assert len(chunks) >= 3
     assert all(len(c) <= 300 for c in chunks)
+
+
+def test_bm25_term_score_prefers_focused_match() -> None:
+    short_adr = "Use Room with SQLCipher for offline billing storage."
+    noisy_note = " ".join(["unrelated"] * 120) + " room "
+    assert bm25_term_score("Room SQLCipher offline", short_adr) > bm25_term_score(
+        "Room SQLCipher offline",
+        noisy_note,
+    )

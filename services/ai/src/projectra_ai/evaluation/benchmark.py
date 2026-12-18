@@ -117,6 +117,7 @@ def evaluate_strategy(strategy: str, k: int = 2) -> dict[str, float]:
     docs, queries = build_synthetic_corpus()
     recalls = []
     mrrs = []
+    stale_top1 = 0
     unauthorized = 0
 
     for q in queries:
@@ -144,6 +145,8 @@ def evaluate_strategy(strategy: str, k: int = 2) -> dict[str, float]:
 
         scored.sort(key=lambda item: item[0], reverse=True)
         top_k = [d for _, d in scored[:k]]
+        if top_k and top_k[0].verification_status == "inferred":
+            stale_top1 += 1
         for d in top_k:
             if d.workspace_id != q.workspace_id:
                 unauthorized += 1
@@ -160,6 +163,7 @@ def evaluate_strategy(strategy: str, k: int = 2) -> dict[str, float]:
     return {
         "recall_at_k": round(sum(recalls) / len(recalls), 4),
         "mrr": round(sum(mrrs) / len(mrrs), 4),
+        "stale_error_rate": round(stale_top1 / len(queries), 4),
         "unauthorized_rate": float(unauthorized),
     }
 
