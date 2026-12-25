@@ -2,11 +2,13 @@
 
 import { useParams } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
-import { GitBranch, Plus, RefreshCw, Unlink } from "lucide-react";
+import { CheckCircle2, GitBranch, History, Plus, RefreshCw, Target, Unlink } from "lucide-react";
 import type { ProjectDTO, ResumeProjectDTO, TaskDTO } from "@projectra/contracts";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { RelativeTime } from "@/components/ui/RelativeTime";
 import { SlideOverDrawer } from "@/components/ui/SlideOverDrawer";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { apiClient } from "@/lib/api";
 
 interface DecisionDTO {
@@ -35,11 +37,17 @@ interface RepoDTO {
   relationship_type?: string;
 }
 
+interface GoalDTO {
+  id: string;
+  title: string;
+  status: string;
+}
+
 type TabKey = "continuity" | "tasks" | "decisions" | "timeline" | "repositories";
 
 export default function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
-  const { pushToast } = useWorkspace();
+  const { pushToast, refreshWorkspace } = useWorkspace();
   const [tab, setTab] = useState<TabKey>("continuity");
   const [project, setProject] = useState<ProjectDTO | null>(null);
   const [resume, setResume] = useState<ResumeProjectDTO | null>(null);
@@ -48,9 +56,11 @@ export default function ProjectDetailPage() {
   const [timeline, setTimeline] = useState<TimelineEventDTO[]>([]);
   const [repos, setRepos] = useState<RepoDTO[]>([]);
   const [allRepos, setAllRepos] = useState<RepoDTO[]>([]);
+  const [goals, setGoals] = useState<GoalDTO[]>([]);
   const [loadingResume, setLoadingResume] = useState(false);
 
   const [newTaskTitle, setNewTaskTitle] = useState("");
+  const [newGoalTitle, setNewGoalTitle] = useState("");
   const [adrDrawerOpen, setAdrDrawerOpen] = useState(false);
   const [adrTitle, setAdrTitle] = useState("");
   const [adrContext, setAdrContext] = useState("");
@@ -59,13 +69,14 @@ export default function ProjectDetailPage() {
 
   async function loadAll() {
     if (!projectId) return;
-    const [p, t, d, tl, r, ar] = await Promise.all([
+    const [p, t, d, tl, r, ar, g] = await Promise.all([
       apiClient.request<ProjectDTO>(`/projects/${projectId}`),
       apiClient.listTasks(projectId),
       apiClient.request<DecisionDTO[]>(`/decisions?project_id=${projectId}`),
       apiClient.request<TimelineEventDTO[]>(`/projects/${projectId}/timeline`),
       apiClient.request<RepoDTO[]>(`/projects/${projectId}/repositories`),
       apiClient.request<RepoDTO[]>("/repositories"),
+      apiClient.request<GoalDTO[]>(`/projects/${projectId}/goals`),
     ]);
     setProject(p);
     setTasks(t);
@@ -73,12 +84,24 @@ export default function ProjectDetailPage() {
     setTimeline(tl);
     setRepos(r);
     setAllRepos(ar);
+    setGoals(g);
     if (!linkRepoId && ar[0]) setLinkRepoId(ar[0].id);
   }
 
   useEffect(() => {
     loadAll().catch(() => {});
   }, [projectId]);
+
+  async function handleStatusChange(nextStatus: string) {
+    if (!projectId || !project) return;
+    const updated = await apiClient.request<ProjectDTO>(`/projects/${projectId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: nextStatus, expected_version: project.version }),
+    });
+    setProject(updated);
+    await refreshWorkspace();
+    pushToast(`Moved project to ${nextStatus}`, "success");
+  }
 
   async function handleResume() {
     if (!projectId) return;
@@ -105,6 +128,18 @@ export default function ProjectDetailPage() {
     await apiClient.createTask({ project_id: projectId, title: newTaskTitle, status: "my_day" });
     setNewTaskTitle("");
     pushToast("Task added", "success");
+    await loadAll();
+  }
+
+  async function handleAddGoal(e: FormEvent) {
+    e.preventDefault();
+    if (!projectId || !newGoalTitle.trim()) return;
+    await apiClient.request(`/projects/${projectId}/goals`, {
+      method: "POST",
+      body: JSON.stringify({ title: newGoalTitle.trim() }),
+    });
+    setNewGoalTitle("");
+    pushToast("Goal added", "success");
     await loadAll();
   }
 
@@ -150,20 +185,50 @@ export default function ProjectDetailPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-navy-600/80 pb-4">
         <div>
-          <div className="flex items-center gap-2 font-mono text-xs uppercase text-teal-400">
-            <span>{project?.category ?? "project"}</span>
-            <span>·</span>
-            <span>{project?.status ?? "..."}</span>
+          <div className="flex flex-wrap items-center gap-2 font-mono text-xs uppercase text-teal-400">
+            <span>{project?.category.replace(/_/g, " ") ?? "project"}</span>
+            {project && (
+              <select
+                aria-label="Project lifecycle stage"
+                value={project.status}
+                onChange={(e) => handleStatusChange(e.target.value)}
+                className="rounded border border-navy-600 bg-navy-800 px-2 py-0.5 font-mono text-[10px] uppercase text-slate-200 focus:border-teal-500 focus:outline-none"
+              >
+                {["idea", "planning", "building", "testing", "launch", "maintenance", "archived"].map(
+                  (s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ),
+                )}
+              </select>
+            )}
           </div>
-          <h1 className="mt-1 text-2xl font-semibold text-white">{project?.name ?? "Loading..."}</h1>
-          <p className="mt-1 text-xs text-slate-400">{project?.description}</p>
+          <h1 className="mt-1.5 text-2xl font-semibold text-white">
+            {project?.name ?? "Loading..."}
+          </h1>
+          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-400">
+            {project?.description}
+          </p>
+          {project && project.technology_stack.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {project.technology_stack.map((tech) => (
+                <span
+                  key={tech}
+                  className="rounded border border-navy-600/80 bg-navy-900 px-2 py-0.5 font-mono text-[10px] text-slate-300"
+                >
+                  {tech}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleRefreshSnapshot}
             title="Rebuild deterministic snapshot"
-            className="inline-flex items-center gap-1.5 rounded-md border border-navy-600 bg-navy-800 px-3 py-2 text-xs text-slate-300 hover:border-teal-500/50 hover:text-white"
+            className="ui-btn-secondary py-2"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
@@ -172,9 +237,10 @@ export default function ProjectDetailPage() {
             type="button"
             onClick={handleResume}
             disabled={loadingResume}
-            className="rounded-md bg-teal-500 px-4 py-2 text-xs font-semibold text-navy-950 hover:bg-teal-400 disabled:opacity-50"
+            className="ui-btn-primary"
           >
-            {loadingResume ? "Reconstructing State..." : "Resume Project"}
+            <History className="h-3.5 w-3.5" />
+            {loadingResume ? "Reconstructing..." : "Resume Project"}
           </button>
         </div>
       </div>
@@ -195,7 +261,7 @@ export default function ProjectDetailPage() {
             onClick={() => setTab(key)}
             className={`rounded-md px-3 py-1.5 font-medium transition ${
               tab === key
-                ? "bg-teal-500/15 text-teal-400"
+                ? "bg-teal-500/15 text-teal-300"
                 : "text-slate-400 hover:bg-navy-800 hover:text-slate-200"
             }`}
           >
@@ -218,15 +284,7 @@ export default function ProjectDetailPage() {
               <div className="rounded-lg border border-navy-600 bg-navy-900 p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-slate-300">What you were doing</span>
-                  <span
-                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] uppercase ${
-                      resume.what_you_were_doing.verification_status === "verified"
-                        ? "bg-emerald-500/15 text-emerald-300"
-                        : "bg-amber-500/15 text-amber-300"
-                    }`}
-                  >
-                    {resume.what_you_were_doing.verification_status}
-                  </span>
+                  <StatusBadge status={resume.what_you_were_doing.verification_status} />
                 </div>
                 <p className="mt-2 text-sm leading-relaxed text-slate-200">
                   {resume.what_you_were_doing.summary}
@@ -235,7 +293,9 @@ export default function ProjectDetailPage() {
 
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="rounded-lg border border-navy-600 bg-navy-900 p-4">
-                  <h3 className="text-xs font-semibold uppercase text-teal-400">Key Technical Decisions</h3>
+                  <h3 className="text-xs font-semibold uppercase text-teal-400">
+                    Key Technical Decisions
+                  </h3>
                   <ul className="mt-2 space-y-2 text-xs text-slate-300">
                     {resume.key_decisions.map((d) => (
                       <li key={d.id} className="border-b border-navy-700 pb-1.5 last:border-none">
@@ -243,20 +303,26 @@ export default function ProjectDetailPage() {
                         <div className="text-slate-400">{d.decision}</div>
                       </li>
                     ))}
-                    {resume.key_decisions.length === 0 && <li className="text-slate-500">None recorded.</li>}
+                    {resume.key_decisions.length === 0 && (
+                      <li className="text-slate-500">None recorded.</li>
+                    )}
                   </ul>
                 </div>
 
                 <div className="rounded-lg border border-navy-600 bg-navy-900 p-4">
-                  <h3 className="text-xs font-semibold uppercase text-teal-400">Suggested Next Actions</h3>
+                  <h3 className="text-xs font-semibold uppercase text-teal-400">
+                    Suggested Next Actions
+                  </h3>
                   <ul className="mt-2 space-y-2 text-xs text-slate-300">
                     {resume.suggested_next_actions.map((a, idx) => (
-                      <li key={idx} className="flex items-center justify-between">
+                      <li key={idx} className="flex items-center justify-between gap-2">
                         <span>{a.title}</span>
-                        <span className="font-mono text-[10px] text-emerald-400">{a.verification_status}</span>
+                        <StatusBadge status={a.verification_status} />
                       </li>
                     ))}
-                    {resume.suggested_next_actions.length === 0 && <li className="text-slate-500">No pending actions.</li>}
+                    {resume.suggested_next_actions.length === 0 && (
+                      <li className="text-slate-500">No pending actions.</li>
+                    )}
                   </ul>
                 </div>
               </div>
@@ -268,11 +334,47 @@ export default function ProjectDetailPage() {
               )}
             </div>
           ) : (
-            <div className="rounded-xl border border-navy-600/80 bg-navy-800 p-6 text-xs text-slate-400">
-              Click <strong className="text-teal-400">Resume Project</strong> above to reconstruct the latest
-              verified state, unresolved tasks, GitHub changes, and relevant ADRs.
-            </div>
+            <EmptyState
+              icon={History}
+              title="Ready to recover project context"
+              description="Reconstruct your last verified session, open tasks, GitHub activity, and key ADRs in one click."
+              actionLabel="Resume Project"
+              onAction={handleResume}
+            />
           )}
+
+          {/* Project Goals Panel */}
+          <div className="ui-card p-4">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
+              <Target className="h-3.5 w-3.5 text-teal-400" />
+              Goals ({goals.length})
+            </div>
+            <ul className="mt-3 space-y-1.5">
+              {goals.map((g) => (
+                <li
+                  key={g.id}
+                  className="flex items-center justify-between rounded-md bg-navy-900/70 px-3 py-2 text-xs text-slate-200"
+                >
+                  <span>{g.title}</span>
+                  <StatusBadge status={g.status} />
+                </li>
+              ))}
+              {goals.length === 0 && (
+                <li className="text-xs text-slate-500">No explicit goals recorded yet.</li>
+              )}
+            </ul>
+            <form onSubmit={handleAddGoal} className="mt-3 flex gap-2">
+              <input
+                value={newGoalTitle}
+                onChange={(e) => setNewGoalTitle(e.target.value)}
+                placeholder="Add a project goal..."
+                className="ui-input flex-1"
+              />
+              <button type="submit" className="ui-btn-secondary">
+                Add Goal
+              </button>
+            </form>
+          </div>
         </section>
       )}
 
@@ -283,31 +385,45 @@ export default function ProjectDetailPage() {
               value={newTaskTitle}
               onChange={(e) => setNewTaskTitle(e.target.value)}
               placeholder="Add project task..."
-              className="flex-1 rounded-md border border-navy-600 bg-navy-800 px-3 py-2 text-xs text-white focus:border-teal-500 focus:outline-none"
+              className="ui-input flex-1"
             />
-            <button type="submit" className="rounded-md bg-teal-500 px-3.5 py-2 text-xs font-medium text-navy-950">
+            <button type="submit" className="ui-btn-primary">
               Add Task
             </button>
           </form>
           <div className="space-y-2">
             {tasks.map((t) => (
-              <div key={t.id} className="flex items-center justify-between rounded-lg border border-navy-600 bg-navy-800 px-4 py-2.5">
-                <div>
-                  <div className="text-sm text-white">{t.title}</div>
-                  <div className="font-mono text-[11px] text-slate-400">
-                    {t.status} · {t.priority}
+              <div
+                key={t.id}
+                className="ui-card flex items-center justify-between px-4 py-2.5"
+              >
+                <div className="min-w-0">
+                  <div
+                    className={`truncate text-sm ${
+                      t.status === "completed" ? "text-slate-500 line-through" : "text-white"
+                    }`}
+                  >
+                    {t.title}
+                  </div>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <StatusBadge status={t.status} />
+                    <StatusBadge status={t.priority} />
                   </div>
                 </div>
                 {t.status !== "completed" && (
                   <button
                     type="button"
                     onClick={async () => {
-                      await apiClient.request(`/tasks/${t.id}/complete`, { method: "POST", body: JSON.stringify({}) });
+                      await apiClient.request(`/tasks/${t.id}/complete`, {
+                        method: "POST",
+                        body: JSON.stringify({}),
+                      });
                       pushToast("Task completed", "success");
                       await loadAll();
                     }}
-                    className="rounded border border-teal-500/40 px-2.5 py-1 text-xs text-teal-400 hover:bg-teal-500/10"
+                    className="ui-btn-secondary border-teal-500/40 text-teal-400"
                   >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
                     Complete
                   </button>
                 )}
@@ -323,27 +439,22 @@ export default function ProjectDetailPage() {
             <p className="text-xs text-slate-400">
               Architectural Decision Records are preserved with superseding history.
             </p>
-            <button
-              type="button"
-              onClick={() => setAdrDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-teal-500 px-3 py-1.5 text-xs font-medium text-navy-950 hover:bg-teal-400"
-            >
+            <button type="button" onClick={() => setAdrDrawerOpen(true)} className="ui-btn-primary">
               <Plus className="h-3.5 w-3.5" />
               Record ADR
             </button>
           </div>
           <div className="space-y-2.5">
             {decisions.map((d) => (
-              <div key={d.id} className="rounded-lg border border-navy-600 bg-navy-800 p-4">
+              <div key={d.id} className="ui-card p-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-sm font-semibold text-white">{d.title}</div>
-                  <span
-                    className={`font-mono text-[11px] uppercase ${
-                      d.status === "superseded" ? "text-amber-400" : "text-emerald-400"
-                    }`}
-                  >
-                    {d.status} · <RelativeTime iso={d.decided_at} />
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <StatusBadge status={d.status} />
+                    <span className="font-mono text-[10px] text-slate-400">
+                      <RelativeTime iso={d.decided_at} />
+                    </span>
+                  </div>
                 </div>
                 <p className="mt-1.5 text-xs text-slate-400">{d.context}</p>
                 <p className="mt-1 text-xs text-slate-200">{d.decision}</p>
@@ -356,7 +467,10 @@ export default function ProjectDetailPage() {
       {tab === "timeline" && (
         <section className="space-y-2">
           {timeline.map((ev) => (
-            <div key={ev.id} className="flex items-center justify-between rounded-lg border border-navy-600 bg-navy-800 px-4 py-2.5">
+            <div
+              key={ev.id}
+              className="ui-card flex items-center justify-between px-4 py-2.5"
+            >
               <div>
                 <div className="text-xs text-white">{ev.summary}</div>
                 <div className="font-mono text-[10px] text-teal-400">
@@ -368,7 +482,9 @@ export default function ProjectDetailPage() {
               </span>
             </div>
           ))}
-          {timeline.length === 0 && <p className="text-xs text-slate-500">No timeline events recorded yet.</p>}
+          {timeline.length === 0 && (
+            <p className="text-xs text-slate-500">No timeline events recorded yet.</p>
+          )}
         </section>
       )}
 
@@ -379,7 +495,7 @@ export default function ProjectDetailPage() {
               <select
                 value={linkRepoId}
                 onChange={(e) => setLinkRepoId(e.target.value)}
-                className="flex-1 rounded-md border border-navy-600 bg-navy-800 px-3 py-2 font-mono text-xs text-white"
+                className="ui-input flex-1 font-mono"
               >
                 {allRepos.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -387,10 +503,7 @@ export default function ProjectDetailPage() {
                   </option>
                 ))}
               </select>
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 rounded-md bg-teal-500 px-3.5 py-2 text-xs font-medium text-navy-950"
-              >
+              <button type="submit" className="ui-btn-primary">
                 <GitBranch className="h-3.5 w-3.5" />
                 Link Repository
               </button>
@@ -399,7 +512,10 @@ export default function ProjectDetailPage() {
 
           <div className="space-y-2">
             {repos.map((r) => (
-              <div key={r.id} className="flex items-center justify-between rounded-lg border border-navy-600 bg-navy-800 px-4 py-3">
+              <div
+                key={r.id}
+                className="ui-card flex items-center justify-between px-4 py-3"
+              >
                 <div>
                   <div className="font-mono text-xs font-medium text-white">{r.full_name}</div>
                   <div className="font-mono text-[11px] text-teal-400">
@@ -416,7 +532,11 @@ export default function ProjectDetailPage() {
                 </button>
               </div>
             ))}
-            {repos.length === 0 && <p className="text-xs text-slate-500">No repositories linked to this project yet.</p>}
+            {repos.length === 0 && (
+              <p className="text-xs text-slate-500">
+                No repositories linked to this project yet.
+              </p>
+            )}
           </div>
         </section>
       )}
@@ -435,7 +555,7 @@ export default function ProjectDetailPage() {
               value={adrTitle}
               onChange={(e) => setAdrTitle(e.target.value)}
               placeholder="e.g., Use Room + SQLCipher over remote Postgres"
-              className="mt-1 w-full rounded-md border border-navy-600 bg-navy-950 px-3 py-2 text-xs text-white"
+              className="ui-input mt-1 w-full"
             />
           </div>
           <div>
@@ -445,7 +565,7 @@ export default function ProjectDetailPage() {
               value={adrContext}
               onChange={(e) => setAdrContext(e.target.value)}
               placeholder="What problem or trade-off forced this decision?"
-              className="mt-1 w-full rounded-md border border-navy-600 bg-navy-950 px-3 py-2 text-xs text-white"
+              className="ui-input mt-1 w-full"
             />
           </div>
           <div>
@@ -456,13 +576,10 @@ export default function ProjectDetailPage() {
               value={adrDecision}
               onChange={(e) => setAdrDecision(e.target.value)}
               placeholder="What did you choose and why?"
-              className="mt-1 w-full rounded-md border border-navy-600 bg-navy-950 px-3 py-2 text-xs text-white"
+              className="ui-input mt-1 w-full"
             />
           </div>
-          <button
-            type="submit"
-            className="w-full rounded-md bg-teal-500 py-2 text-xs font-semibold text-navy-950 hover:bg-teal-400"
-          >
+          <button type="submit" className="ui-btn-primary w-full">
             Save ADR
           </button>
         </form>
