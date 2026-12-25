@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import uuid
 from contextlib import asynccontextmanager
 
@@ -39,9 +40,18 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    origins = [
+        settings.projectra_web_url,
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
+    for env_host in (os.getenv("VERCEL_URL"), os.getenv("VERCEL_PROJECT_PRODUCTION_URL")):
+        if env_host:
+            origins.append(f"https://{env_host}")
+
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[settings.projectra_web_url, "http://localhost:3000", "http://127.0.0.1:3000"],
+        allow_origins=origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -58,6 +68,7 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
 
     @app.get("/health")
+    @app.get("/api/health")
     async def health() -> dict:
         return {"status": "ok", "service": "projectra-api"}
 

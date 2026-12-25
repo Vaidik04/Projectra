@@ -232,6 +232,13 @@ async def build_resume_project_payload(
     warnings = []
     if days_stale is not None and days_stale >= 14:
         warnings.append(f"Last verified activity was {days_stale} days ago; trigger GitHub sync to confirm remote state.")
+    if not key_decisions:
+        warnings.append("No architectural decisions (ADRs) recorded yet — capture key trade-offs to improve recall.")
+    has_linked_repo = await db.scalar(
+        select(ProjectRepository.id).where(ProjectRepository.project_id == project.id).limit(1)
+    )
+    if not has_linked_repo:
+        warnings.append("No GitHub repository linked yet — link a repo to include remote PRs and issues.")
 
     return {
         "project_id": str(project.id),
