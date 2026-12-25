@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { apiClient, setStoredToken } from "@/lib/api";
 
 export default function LoginPage() {
@@ -30,12 +30,6 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
-  }
-
-  function fillDemo() {
-    setEmail("vaidik@projectra.dev");
-    setPassword("projectra-dev-123");
-    setError(null);
   }
 
   return (
@@ -89,14 +83,6 @@ export default function LoginPage() {
               />
               Remember this browser
             </label>
-            <button
-              type="button"
-              onClick={fillDemo}
-              className="inline-flex items-center gap-1 text-teal-400 hover:underline"
-            >
-              <Sparkles className="h-3 w-3" />
-              Use demo account
-            </button>
           </div>
 
           {error && (

@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import secrets
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_EPHEMERAL_DEV_KEY = secrets.token_urlsafe(32)
 
 
 class Settings(BaseSettings):
@@ -18,7 +22,7 @@ class Settings(BaseSettings):
 
     redis_url: str = "redis://localhost:6379/0"
 
-    jwt_secret: str = "dev-only-change-in-production-32bytes-minimum"
+    jwt_secret: str = Field(default_factory=lambda: _EPHEMERAL_DEV_KEY)
     jwt_algorithm: str = "HS256"
     access_token_ttl_minutes: int = 60
     device_token_ttl_minutes: int = 120
@@ -30,7 +34,7 @@ class Settings(BaseSettings):
     github_app_id: str = ""
     github_app_slug: str = "projectra-local"
     github_app_private_key_pem: str = ""
-    github_webhook_secret: str = "dev-webhook-secret"
+    github_webhook_secret: str = ""
 
     openai_api_key: str = ""
     gemini_api_key: str = ""
