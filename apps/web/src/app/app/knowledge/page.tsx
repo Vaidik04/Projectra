@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { BookOpen, Lock, Plus } from "lucide-react";
+import { BookOpen, Lock, Plus, Trash2 } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MarkdownViewer } from "@/components/ui/MarkdownViewer";
@@ -23,6 +23,7 @@ interface NoteDTO {
 export default function KnowledgePage() {
   const { projects, activeProjectId, pushToast } = useWorkspace();
   const [notes, setNotes] = useState<NoteDTO[]>([]);
+  const [selectedTag, setSelectedTag] = useState<string>("all");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -64,6 +65,17 @@ export default function KnowledgePage() {
     await refresh();
   }
 
+  async function deleteNote(id: string) {
+    await apiClient.request(`/notes/${id}`, { method: "DELETE" });
+    pushToast("Note deleted", "info");
+    await refresh();
+  }
+
+  const allTags = Array.from(new Set(notes.flatMap((n) => n.tags)));
+  const visibleNotes = notes.filter(
+    (n) => selectedTag === "all" || n.tags.includes(selectedTag),
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -83,7 +95,26 @@ export default function KnowledgePage() {
         </button>
       </div>
 
-      {notes.length === 0 ? (
+      {allTags.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {["all", ...allTags].map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              onClick={() => setSelectedTag(tag)}
+              className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] transition ${
+                selectedTag === tag
+                  ? "border-teal-500/60 bg-teal-500/15 text-teal-300"
+                  : "border-navy-600 bg-navy-800 text-slate-400 hover:text-white"
+              }`}
+            >
+              {tag === "all" ? "all notes" : `#${tag}`}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {visibleNotes.length === 0 ? (
         <EmptyState
           icon={BookOpen}
           title="No notes in this view yet"
@@ -93,7 +124,7 @@ export default function KnowledgePage() {
         />
       ) : (
         <div className="space-y-3">
-          {notes.map((n) => (
+          {visibleNotes.map((n) => (
             <article key={n.id} className="rounded-xl border border-navy-600/80 bg-navy-800 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-white">{n.title}</h2>
@@ -107,6 +138,14 @@ export default function KnowledgePage() {
                   <span>v{n.version}</span>
                   <span>·</span>
                   <RelativeTime iso={n.updated_at} />
+                  <button
+                    type="button"
+                    onClick={() => deleteNote(n.id)}
+                    aria-label={`Delete ${n.title}`}
+                    className="ml-1 rounded p-1 text-slate-500 hover:bg-navy-900 hover:text-rose-400"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
               {n.tags.length > 0 && (

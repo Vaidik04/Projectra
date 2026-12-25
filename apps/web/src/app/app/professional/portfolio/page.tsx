@@ -1,7 +1,12 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import type { ProjectDTO } from "@projectra/contracts";
+import { Briefcase, Copy, Download, Plus } from "lucide-react";
+import { useWorkspace } from "@/components/providers/WorkspaceProvider";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { MarkdownViewer } from "@/components/ui/MarkdownViewer";
+import { SlideOverDrawer } from "@/components/ui/SlideOverDrawer";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { apiClient } from "@/lib/api";
 
 interface PortfolioDTO {
@@ -15,21 +20,17 @@ interface PortfolioDTO {
 }
 
 export default function PortfolioPage() {
+  const { projects, activeProjectId, pushToast } = useWorkspace();
   const [entries, setEntries] = useState<PortfolioDTO[]>([]);
-  const [projects, setProjects] = useState<ProjectDTO[]>([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [architecture, setArchitecture] = useState("");
   const [projectId, setProjectId] = useState("");
 
   async function refresh() {
-    const [e, p] = await Promise.all([
-      apiClient.request<PortfolioDTO[]>("/portfolio"),
-      apiClient.listProjects(),
-    ]);
-    setEntries(e);
-    setProjects(p);
-    if (!projectId && p[0]) setProjectId(p[0].id);
+    const data = await apiClient.request<PortfolioDTO[]>("/portfolio");
+    setEntries(data);
   }
 
   useEffect(() => {
@@ -42,103 +43,168 @@ export default function PortfolioPage() {
     await apiClient.request("/portfolio/entries", {
       method: "POST",
       body: JSON.stringify({
-        project_id: projectId || null,
-        title,
-        summary_md: summary,
-        architecture_md: architecture,
+        project_id: projectId || activeProjectId || null,
+        title: title.trim(),
+        summary_md: summary.trim(),
+        architecture_md: architecture.trim(),
       }),
     });
     setTitle("");
     setSummary("");
     setArchitecture("");
+    setDrawerOpen(false);
+    pushToast("Portfolio case study saved", "success");
     await refresh();
   }
 
-  function downloadMarkdownResume() {
-    const md = entries
+  function buildMarkdown(): string {
+    const body = entries
       .map(
         (e) =>
           `## ${e.title}\n\n${e.summary_md}\n\n### Architecture\n${e.architecture_md}\n`,
       )
       .join("\n---\n\n");
-    const blob = new Blob([`# Developer Portfolio & Case Studies\n\n${md}`], {
-      type: "text/markdown",
-    });
+    return `# Developer Portfolio & Case Studies\n\n${body}`;
+  }
+
+  function downloadMarkdownResume() {
+    const blob = new Blob([buildMarkdown()], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = "projectra-portfolio-resume.md";
     a.click();
     URL.revokeObjectURL(url);
+    pushToast("Exported portfolio Markdown", "success");
+  }
+
+  async function copyAllMarkdown() {
+    await navigator.clipboard.writeText(buildMarkdown());
+    pushToast("Copied portfolio Markdown", "info");
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-white">Portfolio Studio</h1>
           <p className="text-xs text-slate-400">
             Turn verified projects and achievements into structured case studies and Markdown resumes.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={downloadMarkdownResume}
-          disabled={entries.length === 0}
-          className="rounded border border-teal-500/40 px-3 py-1.5 text-xs text-teal-400 hover:bg-teal-500/10 disabled:opacity-40"
-        >
-          Export Resume (.md)
-        </button>
+        <div className="flex items-center gap-2">
+          {entries.length > 0 && (
+            <>
+              <button type="button" onClick={copyAllMarkdown} className="ui-btn-secondary">
+                <Copy className="h-3.5 w-3.5" />
+                Copy
+              </button>
+              <button type="button" onClick={downloadMarkdownResume} className="ui-btn-secondary">
+                <Download className="h-3.5 w-3.5" />
+                Export .md
+              </button>
+            </>
+          )}
+          <button type="button" onClick={() => setDrawerOpen(true)} className="ui-btn-primary">
+            <Plus className="h-3.5 w-3.5" />
+            New Case Study
+          </button>
+        </div>
       </div>
 
-      <form onSubmit={onCreate} className="space-y-3 rounded-lg border border-navy-600 bg-navy-800 p-4">
-        <select
-          value={projectId}
-          onChange={(e) => setProjectId(e.target.value)}
-          className="rounded border border-navy-600 bg-navy-900 px-3 py-1.5 text-xs text-white"
-        >
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
+      {entries.length === 0 ? (
+        <EmptyState
+          icon={Briefcase}
+          title="No portfolio entries yet"
+          description="Document your shipped projects with architecture highlights and export a clean Markdown resume anytime."
+          actionLabel="Create First Case Study"
+          onAction={() => setDrawerOpen(true)}
+        />
+      ) : (
+        <div className="space-y-4">
+          {entries.map((e) => (
+            <article key={e.id} className="ui-card p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-white">{e.title}</h2>
+                <StatusBadge status={e.publication_status} />
+              </div>
+              <div className="mt-3 border-t border-navy-700/70 pt-3">
+                <MarkdownViewer content={e.summary_md} />
+                {e.architecture_md && (
+                  <div className="mt-3">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-teal-400">
+                      Architecture
+                    </div>
+                    <MarkdownViewer content={e.architecture_md} />
+                  </div>
+                )}
+              </div>
+            </article>
           ))}
-        </select>
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Case study title..."
-          className="w-full rounded border border-navy-600 bg-navy-900 px-3 py-2 text-sm text-white"
-        />
-        <textarea
-          rows={2}
-          value={summary}
-          onChange={(e) => setSummary(e.target.value)}
-          placeholder="Problem & verified outcome..."
-          className="w-full rounded border border-navy-600 bg-navy-900 px-3 py-2 text-xs text-white"
-        />
-        <textarea
-          rows={2}
-          value={architecture}
-          onChange={(e) => setArchitecture(e.target.value)}
-          placeholder="Architecture highlights..."
-          className="w-full rounded border border-navy-600 bg-navy-900 px-3 py-2 text-xs text-white"
-        />
-        <button type="submit" className="rounded bg-teal-500 px-4 py-1.5 text-xs font-medium text-navy-950">
-          Save Portfolio Entry
-        </button>
-      </form>
+        </div>
+      )}
 
-      <div className="space-y-3">
-        {entries.map((e) => (
-          <div key={e.id} className="rounded-lg border border-navy-600 bg-navy-800 p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-white">{e.title}</h2>
-              <span className="font-mono text-[11px] uppercase text-teal-400">{e.publication_status}</span>
-            </div>
-            <p className="mt-1 text-xs text-slate-300">{e.summary_md}</p>
+      <SlideOverDrawer
+        open={drawerOpen}
+        title="New Portfolio Case Study"
+        subtitle="Markdown is supported for both summary and architecture sections."
+        onClose={() => setDrawerOpen(false)}
+      >
+        <form onSubmit={onCreate} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-300">Linked Project</label>
+            <select
+              value={projectId || activeProjectId}
+              onChange={(e) => setProjectId(e.target.value)}
+              className="ui-input mt-1 w-full"
+            >
+              <option value="">Workspace-wide</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
           </div>
-        ))}
-      </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300">Title</label>
+            <input
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g., JewelBill Offline Billing Engine"
+              className="ui-input mt-1 w-full"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300">
+              Problem & Verified Outcome
+            </label>
+            <textarea
+              rows={4}
+              value={summary}
+              onChange={(e) => setSummary(e.target.value)}
+              placeholder="What problem did you solve and what changed?"
+              className="ui-input mt-1 w-full font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300">
+              Architecture Highlights
+            </label>
+            <textarea
+              rows={4}
+              value={architecture}
+              onChange={(e) => setArchitecture(e.target.value)}
+              placeholder="Key technical decisions, trade-offs, and stack..."
+              className="ui-input mt-1 w-full font-mono"
+            />
+          </div>
+          <button type="submit" className="ui-btn-primary w-full">
+            Save Case Study
+          </button>
+        </form>
+      </SlideOverDrawer>
     </div>
   );
 }

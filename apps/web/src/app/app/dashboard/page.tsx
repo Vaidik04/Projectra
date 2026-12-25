@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, FolderKanban, History } from "lucide-react";
 import type { TaskDTO } from "@projectra/contracts";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RelativeTime } from "@/components/ui/RelativeTime";
+import { SkeletonGrid } from "@/components/ui/Skeleton";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { apiClient } from "@/lib/api";
 
 interface WeeklyReport {
@@ -19,6 +22,7 @@ interface WeeklyReport {
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const { me, projects, activeProjectId, pushToast } = useWorkspace();
   const [tasks, setTasks] = useState<TaskDTO[]>([]);
   const [weekly, setWeekly] = useState<WeeklyReport | null>(null);
@@ -126,15 +130,15 @@ export default function DashboardPage() {
         </section>
       )}
 
-      {me && scopedProjects.length === 0 ? (
+      {loading && me ? (
+        <SkeletonGrid count={3} />
+      ) : me && scopedProjects.length === 0 ? (
         <EmptyState
           icon={FolderKanban}
           title="No projects in your workspace yet"
           description="Create your first project to organize repositories, tasks, technical decisions, and continuity snapshots."
           actionLabel="Create First Project"
-          onAction={() => {
-            window.location.href = "/app/projects/new";
-          }}
+          onAction={() => router.push("/app/projects/new")}
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -156,9 +160,9 @@ export default function DashboardPage() {
                   className="flex items-center justify-between rounded-md border border-navy-600/70 bg-navy-900/70 px-3 py-2 transition hover:border-teal-500/50"
                 >
                   <span className="truncate text-sm font-medium text-white">{p.name}</span>
-                  <span className="ml-2 shrink-0 font-mono text-[11px] text-slate-400">
-                    {p.status} · <RelativeTime iso={p.updated_at} />
-                  </span>
+                  <div className="ml-2 flex shrink-0 items-center gap-1.5">
+                    <StatusBadge status={p.status} />
+                  </div>
                 </Link>
               ))}
             </div>
